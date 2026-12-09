@@ -33,6 +33,8 @@ MARKETS = (("코스피", "0", "001"), ("코스닥", "1", "101"))
 GLOBAL = (("QQQ", "ND", "나스닥100"), ("SPY", "NY", "S&P500"), ("IBIT", "ND", "비트코인"),
           ("ETHA", "ND", "이더리움"), ("GLD", "NY", "금"), ("TLT", "ND", "미국채20년"))
 GLOBAL_KEEP = 400                   # 종목별 보관 일수(약 1년 7개월)
+SHORT_N = int(os.environ.get("SHORT_N", "50"))   # 공매도 추이 대상: 시가총액 상위 N (히트맵 유니버스 순서)
+SHORT_KEEP = 250                    # 종목별 보관 거래일 수(약 1년)
 
 
 def _num(s):
@@ -123,6 +125,24 @@ class KiwoomMarket:
             self.hl[name] = [[_ymd(r["dt"])] + [round(_num(r.get(k)) / px_div, 2) for k in ("open_pric", "high_pric", "low_pric")]
                              for r in rows]
         return out, notes
+
+    def short_trend(self, code, d, pages=1):
+        """종목별 공매도 추이(ka10014) → [[날짜, 종가, 공매도량, 공매도 비중%, 공매도 거래대금(원), 공매도 평균가], ...].
+        오늘(d) 행은 장중·미확정일 수 있어 버리고 전날까지만 돌려줌. 1쪽 = 20거래일(2026-12-09 점검)."""
+        rows = self.s._rows(self.s._call("/api/dostk/shsa", "ka10014",
+                                         {"stk_cd": code, "strt_dt": (d - dt.timedelta(days=100 if pages > 1 else 45)).strftime("%Y%m%d"),
+                                          "end_dt": d.strftime("%Y%m%d")}, pages=pages), "shrts_trnsn")
+        today, out = d.strftime("%Y%m%d"), []
+        for r in rows:
+            x = str(r.get("dt") or "")
+            if len(x) != 8 or x >= today:
+                continue
+            try:     # 공매도 거래대금은 천원 단위(229,637주 × 182,331원 ≈ 41,870,035천원으로 확인)
+                out.append([_ymd(x), _num(r.get("close_pric")), int(_num(r.get("shrts_qty"))), round(_num(r.get("trde_wght")), 2),
+                            int(_num(r.get("shrts_trde_prica")) * 1000), _num(r.get("shrts_avg_pric"))])
+            except ValueError:
+                continue
+        return out
 
     def global_daily(self, have, pages=1):
         """해외 대용 ETF 일봉 {"QQQ": [[미국 거래일, 시가, 고가, 저가, 종가], ...오래된 순]}.
@@ -430,6 +450,38 @@ def amount_stats(rows, today):
 
 
 # ───────────────────────── 회차마다 실행 ─────────────────────────
+def update_short(mk, d, session, out_dir, heat, notes):
+    """1차(noon) 회차에만 하루 한 번(비어 있으면 그 회차에 3쪽으로 처음 채움). 관심종목은 공개 파일에 넣지 않음(🔒 탭 목록 노출 방지)."""
+    path = Path(out_dir) / "market" / "short.json"
+    sh = load_json(path, {})
+    data = sh.get("data", {})
+    first = not data
+    if not heat or not hasattr(mk, "short_trend") or session != "noon":   # 처음 채우기도 noon 회차만(전부 실패해도 하루 최대 150회)
+        return None
+    top = [(r[0], r[1]) for r in heat.get("rows", [])[:SHORT_N]]
+    fails = 0
+    for code, _name in top:
+        try:
+            rows = mk.short_trend(code, d, pages=3 if first else 1)
+        except Exception as e:
+            fails += 1
+            print(f"[경고] 공매도 추이 {code}: {e}", file=sys.stderr)
+            continue
+        m = {r[0]: r[1:] for r in data.get(code, [])}
+        m.update({r[0]: r[1:] for r in rows})
+        data[code] = [[k] + v for k, v in sorted(m.items())][-SHORT_KEEP:]
+    if fails:
+        notes.append(f"공매도 추이 실패 {fails}/{len(top)}종목")
+    cut = (d - dt.timedelta(days=120)).isoformat()          # 120일 넘게 갱신 없는 종목(상위 50 이탈)은 정리
+    data = {c: v for c, v in data.items() if v and v[-1][0] >= cut}
+    names = {**sh.get("names", {}), **dict(top)}
+    save_json(path, {"updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
+                     "basis": f"시가총액 상위 {SHORT_N}종목(히트맵 유니버스 순서), 전날까지 확정치. 출처 키움 ka10014",
+                     "cols": ["date", "close", "shortQty", "shortPct", "shortAmt원", "shortAvg"],
+                     "universe": [c for c, _ in top], "names": {c: names.get(c, c) for c in data}, "data": data})
+    return len(top) - fails
+
+
 def update(src, d, session, out_dir, idx, breadth, notes):
     """series.json 갱신 + 히트맵 유니버스 생성. 반환: (series 요약 dict, heat dict 또는 None)"""
     mk = backend(src)
@@ -518,6 +570,9 @@ def update(src, d, session, out_dir, idx, breadth, notes):
         for m, v in heat["indexPer"].items():
             if v["per"]:
                 ser["per"].setdefault(today, {})[m] = v["per"]
+
+    # 6) 공매도 추이(시총 상위 SHORT_N) → data/market/short.json (series.json 과 분리)
+    safe("공매도 추이", lambda: update_short(mk, d, session, out_dir, heat, notes))
 
     # 오래된 키 정리(1년 반)
     cut = (d - dt.timedelta(days=550)).isoformat()

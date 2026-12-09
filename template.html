@@ -105,7 +105,7 @@ const COL = { '코스피': 'var(--s1)', '코스닥': 'var(--s2)' };
 const eok = v => { const a = Math.abs(v) / 1e8; const s = v < 0 ? '-' : (v > 0 ? '+' : ''); return a >= 10000 ? `${s}${(a / 10000).toFixed(2)}조` : `${s}${Math.round(a).toLocaleString()}억`; };
 const won0 = v => eok(v).replace('+', '');
 const NAVER = c => ({ chart: `https://finance.naver.com/item/fchart.naver?code=${c}`, main: `https://finance.naver.com/item/main.naver?code=${c}` });
-let cur = null, sel = null, DAY = null, NEWS = null, SER = null, HEAT = null;
+let cur = null, sel = null, DAY = null, NEWS = null, SER = null, HEAT = null, SHORT = null;
 const UI = { flowMk: '코스피', flowWho: '외국인', amtMk: '코스피', heatMk: '코스피', news: null };
 
 /* ── 파일 불러오기(한 번 받은 파일은 기억) ── */
@@ -322,6 +322,23 @@ function globalBlock(S) {
   if (!rows.length) return S.global && !Object.values(G).some(a => L(a).length) ? '<h3>해외 대용 ETF</h3><p class="mut">자료 수집 중 — 매일 12:00 회차에 미국 전일 종가를 받습니다.</p>' : '';   // 자료가 있는데 이 날짜 이전 값이 없으면(오래된 날짜) 숨김
   return '<h3>해외 대용 ETF <small class="mut">미국 전일 종가 · 실시간 아님</small></h3>' + tbl(['구분', '종가', '전일비', '20거래일', '추세', '미국 거래일'], rows) +
     '<p class="mut">키움 REST에 미국 지수·선물 일봉이 없어 ETF 종가로 대신합니다. QQQ=나스닥100, SPY=S&P500, IBIT·ETHA=비트코인·이더리움 현물 ETF, GLD=금, TLT=미국채 20년 이상.</p>';
+}
+
+/* ── 1-d. 공매도 비중 상위(short.json, 시총 상위 50 기준) ── */
+function shortBlock(SH) {
+  const D = SH.data || {}, NM = SH.names || {};
+  const rows = Object.keys(D).map(c => {
+    const r = L(D[c]).filter(x => x[0] < cur); if (!r.length) return null;   // 이 날짜 이전에 확정된 마지막 거래일
+    const t = r[r.length - 1], p5 = r.slice(-6, -1).map(x => x[3]), a5 = p5.length ? p5.reduce((x, y) => x + y, 0) / p5.length : null;
+    return { c, d: t[0], close: t[1], pct: t[3], amt: t[4], avg: t[5], x5: a5 ? t[3] / a5 : null };
+  }).filter(Boolean);
+  if (!rows.length) return '';
+  const last = rows.map(r => r.d).sort().pop(), top = rows.filter(r => r.d === last).sort((a, b) => b.pct - a.pct).slice(0, 15);
+  return `<h3>공매도 비중 상위 15 <small class="mut">시총 상위 ${L(SH.universe).length || 50}종목 중 · ${esc(last)} 확정치</small></h3>` +
+    tbl(['종목', '공매도 비중', '5일 평균 대비', '공매도 거래대금', '공매도 평균가', '종가의 평균가 대비'], top.map(r => [esc(NM[r.c] || r.c),
+      r.pct.toFixed(2) + '%', r.x5 == null ? '-' : r.x5.toFixed(1) + '배', (r.amt / 1e8).toFixed(0) + '억', Math.round(r.avg).toLocaleString() + '원',
+      r.avg ? pctn((r.close / r.avg - 1) * 100) : '-'])) +
+    '<p class="mut">공매도 비중 = 공매도량 ÷ 거래량. 평균가는 그날 공매도 체결 평균이라 잔고 전체의 평단이 아닙니다. 종가가 평균가보다 낮으면(−) 그날 공매도는 평가이익 상태. 시장 전체 순위는 <a href="https://data.krx.co.kr/contents/MDC/STAT/srt/MDCSTAT304.jsp" target="_blank" rel="noopener">KRX 공매도 거래 상위 50</a>(당일분은 22시 이후 공개).</p>';
 }
 
 /* ── 1-b. 투자자별: 회차(오늘) + 일별 + 누적 ── */
@@ -719,8 +736,8 @@ async function render() {
     $('view').innerHTML = newsPage(d.date, NEWS) + (d.market ? `<p class="mut"><a href="#${esc(d.date)}">→ 이 날짜 시황 보기</a></p>` : '');
     return;
   }
-  [DAY, NEWS, SER, HEAT] = await Promise.all([getJ(`days/${d.date}.json`), L(d.news).length ? getJ(`news/${d.date}.json`) : null,
-    getJ('market/series.json'), getJ(`heat/${d.date}.json`)]);
+  [DAY, NEWS, SER, HEAT, SHORT] = await Promise.all([getJ(`days/${d.date}.json`), L(d.news).length ? getJ(`news/${d.date}.json`) : null,
+    getJ('market/series.json'), getJ(`heat/${d.date}.json`), getJ('market/short.json')]);
   if (cur !== d.date) return;   // 그 사이 다른 날짜를 눌렀으면 중단
   Object.keys(CH).forEach(k => delete CH[k]); BLOCK = {};
   const O = SER ? seriesFor(SER) : null;
@@ -753,6 +770,7 @@ async function render() {
     if (v.heat || HEAT) s1 += heatBlock();
     s1 += indicatorsHtml(v.indicators);
     if (O) s1 += lendingBlock(v.indicators, O);
+    if (SHORT) s1 += shortBlock(SHORT);
     s1 += L(v.notes).length ? '<p class="mut">' + L(v.notes).map(esc).join('<br>') + '</p>' : '';
     h += sec('1. 국내 지수 · 종합 시황', s1);
 
