@@ -295,6 +295,35 @@ function amountBlock(O) {
   return h;
 }
 
+/* ── 1-c. 지수 당일 범위(index_hl) · 해외 대용 ETF(global) — series.json 새 칸, 없으면 표시 안 함 ── */
+const GLOBAL_NM = { QQQ: '나스닥100', SPY: 'S&P500', IBIT: '비트코인', ETHA: '이더리움', GLD: '금', TLT: '미국채20년' };
+const spark20 = v => { const p = v.filter(x => x != null && isFinite(x)); if (p.length < 2) return '';
+  const lo = Math.min(...p), hi = Math.max(...p), W = 110, H = 26, X = i => 2 + i * (W - 4) / (p.length - 1), Y = x => 3 + (hi - x) / ((hi - lo) || 1) * (H - 6);
+  const c = p[p.length - 1] >= p[0] ? 'var(--up)' : 'var(--dn)';
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="vertical-align:middle"><polyline points="${p.map((x, i) => X(i).toFixed(1) + ',' + Y(x).toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="1.6"/></svg>`; };
+function rangeBlock(S) {
+  const HL = S.index_hl || {}, IX = S.index || {};
+  const rows = ['코스피', '코스닥'].map(m => {
+    const h = L(HL[m]).find(r => r[0] === cur); if (!h || !h[2]) return null;
+    const prev = L(IX[m]).filter(r => r[0] < cur).pop(), pc = prev ? prev[1] : null;
+    const f = v => v ? v.toFixed(2) + (pc ? ` ${pctn((v / pc - 1) * 100)}` : '') : '-';
+    return [m, f(h[1]), f(h[2]), f(h[3]), pc ? pc.toFixed(2) : '-'];
+  }).filter(Boolean);
+  return rows.length ? '<h3>지수 당일 범위 <small class="mut">옆 % 는 전일 종가 대비</small></h3>' + tbl(['지수', '시가', '고가', '저가', '전일 종가'], rows) : '';
+}
+function globalBlock(S) {
+  const G = S.global || {};
+  const rows = Object.keys(GLOBAL_NM).map(k => {
+    const r = L(G[k]).filter(x => x[0] < cur); if (r.length < 2) return null;   // 이 날짜(한국) 아침까지 끝난 미국 거래일만
+    const t = r[r.length - 1], p = r[r.length - 2], w = r.slice(-21);
+    return [`${GLOBAL_NM[k]} <small class="mut">${k}</small>`, '$' + t[4].toFixed(2), pctn((t[4] / p[4] - 1) * 100),
+      pctn((t[4] / w[0][4] - 1) * 100), spark20(w.map(x => x[4])), `<small class="mut">${esc(t[0])}</small>`];
+  }).filter(Boolean);
+  if (!rows.length) return S.global && !Object.values(G).some(a => L(a).length) ? '<h3>해외 대용 ETF</h3><p class="mut">자료 수집 중 — 매일 12:00 회차에 미국 전일 종가를 받습니다.</p>' : '';   // 자료가 있는데 이 날짜 이전 값이 없으면(오래된 날짜) 숨김
+  return '<h3>해외 대용 ETF <small class="mut">미국 전일 종가 · 실시간 아님</small></h3>' + tbl(['구분', '종가', '전일비', '20거래일', '추세', '미국 거래일'], rows) +
+    '<p class="mut">키움 REST에 미국 지수·선물 일봉이 없어 ETF 종가로 대신합니다. QQQ=나스닥100, SPY=S&P500, IBIT·ETHA=비트코인·이더리움 현물 ETF, GLD=금, TLT=미국채 20년 이상.</p>';
+}
+
 /* ── 1-b. 투자자별: 회차(오늘) + 일별 + 누적 ── */
 function flowChart(ss, mk) {
   const rows = ['noon', 'close', 'nxt'].filter(k => ss[k] && ss[k].flows && ss[k].flows[mk]);
@@ -708,8 +737,10 @@ async function render() {
 
     // 1. 지수·종합
     let s1 = tbl(['구분', '종가', '등락', '거래대금', '투자자별 순매수'], L(v.indices).map(i => [esc(i.name), esc(i.close), pct(i.change), esc(i.value), esc(i.flow)]));
+    if (SER) s1 += rangeBlock(SER);
     s1 += '<h3>요약</h3><ul>' + L(v.summary).map(s => `<li>${esc(s)}</li>`).join('') + '</ul>';
     if (O) { BLOCK.amt = () => amountBlock(O); s1 += `<div id="blk-amt">${BLOCK.amt()}</div>`; }
+    if (SER) s1 += globalBlock(SER);
     if (keys.some(k => ss[k].flows && Object.keys(ss[k].flows).length)) {
       s1 += `<h3>투자자별 순매수</h3>${legend(WHO)}<p class="mut" style="margin:0 0 6px">① 오늘 회차별 흐름(0선 오른쪽 = 순매수) · 12:00 → 17:30 → 20:00</p>
         <div class="grid2">${['코스피', '코스닥'].map(mk => `<div class="card"><h4>${mk} · 오늘 회차별</h4>${flowChart(ss, mk)}</div>`).join('')}</div>`;
