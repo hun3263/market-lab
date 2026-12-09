@@ -28,6 +28,11 @@ UNIVERSE_N = int(os.environ.get("UNIVERSE_N", "300"))
 FLOW_BACKFILL_DAYS = 130            # 약 6개월
 CACHE = Path(os.environ.get("MLAB_CACHE", Path.home() / ".market-lab-cache"))
 MARKETS = (("코스피", "0", "001"), ("코스닥", "1", "101"))
+# 해외 대용 ETF (키움 usa06012 미국주식 일봉). 거래소 코드: ND 나스닥, NY 뉴욕(Arca 포함), NA 아멕스
+# 키움 REST에 미국 지수·선물 일봉이 없어 ETF 전일 종가로 대신함(2026-12-09 사용자 결정 D2)
+GLOBAL = (("QQQ", "ND", "나스닥100"), ("SPY", "NY", "S&P500"), ("IBIT", "ND", "비트코인"),
+          ("ETHA", "ND", "이더리움"), ("GLD", "NY", "금"), ("TLT", "ND", "미국채20년"))
+GLOBAL_KEEP = 400                   # 종목별 보관 일수(약 1년 7개월)
 
 
 def _num(s):
@@ -52,6 +57,14 @@ def _snum(s):
 
 def _ymd(s):
     return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+
+
+def _us_session(now=None):
+    """미국 동부 기준 (오늘 날짜 YYYYMMDD, 오늘 정규장이 끝났는지). 16:30 ET 이후를 '끝남'으로 본다.
+    키움 미국 일봉은 장 시작 전에도 오늘 날짜 행(전일 종가 복사, 거래량 일부)을 주므로 이 기준으로 걸러낸다."""
+    from zoneinfo import ZoneInfo
+    t = (now or dt.datetime.now(dt.timezone.utc)).astimezone(ZoneInfo("America/New_York"))
+    return t.strftime("%Y%m%d"), (t.hour, t.minute) >= (16, 30)
 
 
 def load_json(path, default):
@@ -86,6 +99,7 @@ def is_common(code, name):
 class KiwoomMarket:
     def __init__(self, src):
         self.s = src
+        self.hl = {}                # 지수 일봉의 시가·고가·저가 (index_daily 가 채움, update 가 index_hl 로 저장)
 
     def index_daily(self, d, known):
         """{"코스피": [[날짜, 종가, 거래대금(원)], ...오래된 순]}. known: {"코스피": 오늘 지수 거래대금(원)}"""
@@ -106,6 +120,35 @@ class KiwoomMarket:
                 px_div = 100.0 if 50 < ratio < 200 else 1.0
             out[name] = [[_ymd(r["dt"]), round(_num(r["cur_prc"]) / px_div, 2), int(_num(r["trde_prica"]) * unit)]
                          for r in rows]
+            self.hl[name] = [[_ymd(r["dt"])] + [round(_num(r.get(k)) / px_div, 2) for k in ("open_pric", "high_pric", "low_pric")]
+                             for r in rows]
+        return out, notes
+
+    def global_daily(self, have, pages=1):
+        """해외 대용 ETF 일봉 {"QQQ": [[미국 거래일, 시가, 고가, 저가, 종가], ...오래된 순]}.
+        have: 이미 저장된 값. 새로 받은 날짜만 덮어써 합친 뒤 GLOBAL_KEEP 일만 남김. 종목 하나가 실패해도 나머지는 계속."""
+        us_today, us_closed = _us_session()
+        out, notes = {}, []
+        for code, ex, _label in GLOBAL:
+            merged = {r[0]: r[1:] for r in have.get(code, [])}
+            try:
+                rows = self.s._rows(self.s._call("/api/us/chart", "usa06012",
+                                                 {"stex_tp": ex, "stk_cd": code, "upd_stkpc_tp": "1", "exrt_appl_tp": "0"},
+                                                 pages=pages), "result_list")
+            except Exception as e:
+                notes.append(f"해외 일봉 실패: {code} ({type(e).__name__})")
+                rows = []
+            for r in rows:
+                d = str(r.get("dt") or "")
+                if len(d) != 8 or d > us_today or (d == us_today and not us_closed):
+                    continue        # 끝나지 않은 미국 거래일 값은 저장하지 않음
+                try:
+                    o, h, l, c = (round(_num(r.get(k)), 4) for k in ("open_pric", "high_pric", "low_pric", "cur_prc"))
+                except ValueError:
+                    continue
+                if c > 0:
+                    merged[_ymd(d)] = [o, h, l, c]
+            out[code] = [[d] + v for d, v in sorted(merged.items())][-GLOBAL_KEEP:]
         return out, notes
 
     def flows_on(self, d):
@@ -416,6 +459,17 @@ def update(src, d, session, out_dir, idx, breadth, notes):
     if got:
         ser["index"], n2 = got
         notes.extend(n2)
+        if getattr(mk, "hl", None):
+            ser["index_hl"] = mk.hl          # {"코스피": [[날짜, 시가, 고가, 저가], ...]} (index 와 같은 날짜 순서)
+
+    # 1-2) 해외 대용 ETF 일봉: 1차(12:00) 회차에 하루 한 번. 비어 있으면 어느 회차든 3쪽(약 300일)으로 처음 채움
+    ser.setdefault("global", {})
+    first = not any(ser["global"].values())
+    if hasattr(mk, "global_daily") and (session == "noon" or first):
+        got = safe("해외 일봉", lambda: mk.global_daily(ser["global"], pages=3 if first else 1))
+        if got:
+            ser["global"], n3 = got
+            notes.extend(n3)
 
     # 2) 상승·하락 종목 수 (ADR 용, 오늘 값 덮어쓰기). 처음에는 이미 저장된 날짜 파일에서 채움
     for f in sorted(Path(out_dir).glob("20*.json")):
