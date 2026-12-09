@@ -6,7 +6,7 @@
   - 점검: python dart.py 005930   (키가 있는 서버에서 삼성전자로 시험, 저장 없음)
 
 사용하는 OpenDART API (https://opendart.fss.or.kr)
-  corpCode.xml      : 종목코드(6자리) → 고유번호(corp_code) 대응표 (zip)
+  corpCode.xml      : 종목코드(6자리, 숫자 또는 영문·숫자) → 고유번호(corp_code) 대응표 (zip)
   company.json      : 기업개황(대표자·설립일·홈페이지·결산월)
   fnlttSinglAcnt.json : 단일회사 주요계정 — 사업보고서 1건에 당기·전기·전전기(3년) 금액이 함께 들어 있음
   list.json         : 공시 검색 → 가장 최근 사업보고서 접수번호(rcept_no)
@@ -82,7 +82,7 @@ class Dart:
                 xml = z.read(z.namelist()[0]).decode("utf-8")
                 m = {}
                 for blk in re.findall(r"<list>(.*?)</list>", xml, re.S):
-                    sc = re.search(r"<stock_code>\s*(\d{6})\s*</stock_code>", blk)
+                    sc = re.search(r"<stock_code>\s*([0-9A-Z]{6})\s*</stock_code>", blk)  # 2024년 이후 신규상장은 영문 섞인 코드(예: 0220W0)
                     cc = re.search(r"<corp_code>(\d+)</corp_code>", blk)
                     if sc and cc:
                         m[sc.group(1)] = cc.group(1)
