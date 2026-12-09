@@ -215,11 +215,13 @@ class KiwoomSource:
         self._token = None
         self._names, self.breadth, self.amount_by_code, self.market_by_code = {}, {}, {}, {}
         self._last = 0.0
+        # 호출 간격(초). 기본 0.4초 = 초당 2.5회. 키움 시세·차트 TR 초당 3회 제한(2026-12-09 공지) 대비, 복구되면 환경변수로 0.25로 되돌림
+        self.min_gap = float(os.environ.get("KIWOOM_MIN_GAP", "0.4"))
         _force_ipv4()  # 서버가 IPv6 로 접속하면 등록된 IPv4 와 달라 인증이 막히므로 IPv4 만 쓰게 고정
 
     # ── 통신 ──
     def _http(self, path, headers, body):
-        wait = 0.25 - (time.time() - self._last)  # 호출 간격 최소 0.25초(키움 호출 제한 대비)
+        wait = self.min_gap - (time.time() - self._last)  # 호출 간격 최소 min_gap초(키움 호출 제한 대비)
         if wait > 0:
             time.sleep(wait)
         self._last = time.time()
