@@ -324,6 +324,51 @@ function globalBlock(S) {
     '<p class="mut">키움 REST에 미국 지수·선물 일봉이 없어 ETF 종가로 대신합니다. QQQ=나스닥100, SPY=S&P500, IBIT·ETHA=비트코인·이더리움 현물 ETF, GLD=금, TLT=미국채 20년 이상.</p>';
 }
 
+/* ── 1-e. 비교 트렌드·상관성 (series.json index + global). 미국은 '한국 날짜 직전에 끝난 미국 세션' 종가로 맞춤 ── */
+const CMP_ALL = [['코스피', 'var(--s1)'], ['코스닥', 'var(--s2)'], ['QQQ', 'var(--s3)'], ['SPY', 'var(--m5)'], ['IBIT', 'var(--m20)'],
+  ['ETHA', 'var(--m60)'], ['GLD', '#a07d2b'], ['TLT', '#7d8590']];
+const CMP_N = [['1개월', 21], ['3개월', 63], ['6개월', 126], ['12개월', 250]];
+const CMP = (() => { try { const v = JSON.parse(localStorage.getItem('mlab:cmp')); if (v && Array.isArray(v.sel)) return v; } catch (e) { }
+  return { sel: ['코스피', '코스닥', 'QQQ'], n: 63, w: 60 }; })();
+const cmpSave = () => { try { localStorage.setItem('mlab:cmp', JSON.stringify(CMP)); } catch (e) { } };
+function cmpToggle(k) { const i = CMP.sel.indexOf(k); if (i >= 0) { if (CMP.sel.length > 2) CMP.sel.splice(i, 1); } else if (CMP.sel.length < 7) CMP.sel.push(k); cmpSave(); rerenderBlock('cmpx'); }
+function cmpSet(key, v) { CMP[key] = v; cmpSave(); rerenderBlock('cmpx'); }
+function cmpData(S) {
+  const K = L((S.index || {})['코스피']).filter(r => r[0] <= cur).map(r => r[0]);       // 한국 거래일(화면 날짜까지)
+  const col = {};
+  for (const m of ['코스피', '코스닥']) { const M = new Map(L((S.index || {})[m]).map(r => [r[0], r[1]])); col[m] = K.map(d => M.get(d) ?? null); }
+  for (const k of Object.keys(GLOBAL_NM)) {
+    const G = L((S.global || {})[k]); let j = -1;
+    col[k] = K.map(d => { while (j + 1 < G.length && G[j + 1][0] < d) j++; return j >= 0 ? G[j][4] : null; });
+  }
+  return { K, col };
+}
+function corrP(a, b) {
+  const p = a.map((x, i) => [x, b[i]]).filter(([x, y]) => x != null && y != null && isFinite(x) && isFinite(y)); if (p.length < 20) return null;
+  const n = p.length, mx = p.reduce((s, [x]) => s + x, 0) / n, my = p.reduce((s, [, y]) => s + y, 0) / n;
+  let sxy = 0, sxx = 0, syy = 0; for (const [x, y] of p) { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; syy += (y - my) ** 2; }
+  return sxx && syy ? sxy / Math.sqrt(sxx * syy) : null;
+}
+function cmpBlock(S) {
+  if (!S.global || !Object.values(S.global).some(a => L(a).length)) return '';
+  const { K, col } = cmpData(S); if (K.length < 25) return '';
+  const sel = CMP.sel.filter(k => col[k]), n = Math.min(CMP.n, K.length), x = K.slice(-n);
+  const norm = v => { const w = v.slice(-n), b = w.find(y => y != null); return w.map(y => y == null || !b ? null : y / b * 100); };
+  const btn = (on, js, t) => `<button class="${on ? 'on' : ''}" onclick="${js}">${t}</button>`;
+  const ctl = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">
+    <div class="seg">${CMP_ALL.map(([k]) => btn(CMP.sel.includes(k), `cmpToggle('${k}')`, k)).join('')}</div>
+    <div class="seg">${CMP_N.map(([t, d]) => btn(CMP.n === d, `cmpSet('n',${d})`, t)).join('')}</div></div>`;
+  const ch = chart({ type: 'line', title: '비교 트렌드(시작일=100)', x, series: sel.map(k => ({ name: k, color: CMP_ALL.find(c => c[0] === k)[1], v: norm(col[k]) })),
+    fmt: v => v.toFixed(1) });
+  const ret = v => v.map((y, i) => i && y != null && v[i - 1] != null && v[i - 1] ? y / v[i - 1] - 1 : null);
+  const w = Math.min(CMP.w, K.length - 1), R = {}; for (const k of sel) R[k] = ret(col[k]).slice(-w);
+  const cell = r => r == null ? '-' : `<span style="color:${r >= 0.5 ? 'var(--up)' : r <= -0.3 ? 'var(--dn)' : 'inherit'}">${r.toFixed(2)}</span>`;
+  const mtx = tbl(['', ...sel], sel.map(a => [a, ...sel.map(b => a === b ? '1' : cell(corrP(R[a], R[b])))]));
+  return `<h3>비교 트렌드 · 상관성 <small class="mut">2~7개 선택 · 선택은 이 브라우저에만 저장</small></h3>${ctl}${legend(sel.map(k => [k, CMP_ALL.find(c => c[0] === k)[1]]))}${ch}
+    <h4 style="margin:10px 0 4px;font-size:13px">일간 수익률 상관계수 <span class="seg" style="display:inline-flex;margin-left:6px">${[60, 120].map(d => btn(CMP.w === d, `cmpSet('w',${d})`, d + '거래일')).join('')}</span></h4>${mtx}
+    <p class="mut">미국 ETF는 한국 날짜 직전에 끝난 미국 세션 종가로 맞췄습니다. 그래서 한국 지수와 미국 ETF 사이 값은 "미국 전일 → 한국 당일" 상관입니다(한국끼리·미국끼리는 같은 날 기준). 1에 가까울수록 같은 방향, 0 근처는 무관, 음수는 반대 방향. 미국 휴장일은 수익률 0으로 들어가 상관이 조금 낮게 나올 수 있습니다.</p>`;
+}
+
 /* ── 1-d. 공매도 비중 상위(short.json, 시총 상위 50 기준) ── */
 function shortBlock(SH) {
   const D = SH.data || {}, NM = SH.names || {};
@@ -758,6 +803,7 @@ async function render() {
     s1 += '<h3>요약</h3><ul>' + L(v.summary).map(s => `<li>${esc(s)}</li>`).join('') + '</ul>';
     if (O) { BLOCK.amt = () => amountBlock(O); s1 += `<div id="blk-amt">${BLOCK.amt()}</div>`; }
     if (SER) s1 += globalBlock(SER);
+    if (SER) { BLOCK.cmpx = () => cmpBlock(SER); s1 += `<div id="blk-cmpx">${BLOCK.cmpx()}</div>`; }
     if (keys.some(k => ss[k].flows && Object.keys(ss[k].flows).length)) {
       s1 += `<h3>투자자별 순매수</h3>${legend(WHO)}<p class="mut" style="margin:0 0 6px">① 오늘 회차별 흐름(0선 오른쪽 = 순매수) · 12:00 → 17:30 → 20:00</p>
         <div class="grid2">${['코스피', '코스닥'].map(mk => `<div class="card"><h4>${mk} · 오늘 회차별</h4>${flowChart(ss, mk)}</div>`).join('')}</div>`;
