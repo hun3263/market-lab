@@ -45,7 +45,7 @@ svg text{font-family:inherit}#tip{position:fixed;pointer-events:none;background:
 #tip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
 .ch{position:relative;touch-action:pan-y}.ch.pannable{cursor:grab;user-select:none}.ch.pannable:active{cursor:grabbing}
 .chctl{display:flex;gap:4px;align-items:center;margin-bottom:2px;flex-wrap:wrap}.chctl button{background:var(--surface);color:var(--ink2);border:1px solid var(--line);padding:1px 8px;font-size:12px;border-radius:6px}
-.chctl .mut{font-size:11px;margin-left:4px}.ch.zoomable{cursor:zoom-in}.ch.zoomable:hover{outline:1px dashed #cbd5e1;outline-offset:3px;border-radius:6px}
+.chctl .mut{font-size:11px;margin-left:4px}.chbox{position:relative}.yax{position:absolute;left:0;top:0;bottom:0;cursor:ns-resize;touch-action:none;z-index:1}.yax:hover{background:rgba(148,163,184,.12);border-radius:6px}.ch.zoomable{cursor:zoom-in}.ch.zoomable:hover{outline:1px dashed #cbd5e1;outline-offset:3px;border-radius:6px}
 .tiles{display:flex;gap:10px;flex-wrap:wrap}.tile{flex:1;min-width:170px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .tile>b{display:block;font-size:20px;margin:2px 0}.tile small{color:#64748b;font-size:11.5px;display:block}
 .mkb{border:0;background:none;cursor:pointer;padding:0 2px;font-size:13px;opacity:.55}.mkb:hover{opacity:1}
@@ -131,7 +131,8 @@ document.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') o
    spec = {type:'line'|'bar', x:[날짜], series:[{name,color,v:[값|null]}], fmt:값→글자, bands:[{y0,y1,fill,label}],
            yMin,yMax, title, zoom:true(누르면 크게), pan:true(끌어서 좌우 이동·확대/축소 버튼), ma:[5,20](이동평균),
            mini:true, extra:(i)=>툴팁 추가 글, range:처음 보이는 개수, xfmt:x→글자,
-           miniH:작은 차트 높이, big:{크게 볼 때만 덮어쓸 값, 예: ma} }
+           miniH:작은 차트 높이, big:{크게 볼 때만 덮어쓸 값, 예: ma}, bands[].mark:구간 안 점 강조 색 }
+   세로축(2026-12-13): 왼쪽 숫자 칸을 위아래로 끌기·휠 = 세로 확대·축소, 두 번 누르기·'자동' = 원래대로. 세로를 바꾼 뒤엔 마우스로 위아래 끌어 이동
    공통 기본값(2026-12-13): 모든 차트는 누르면 크게(zoom), 11개 이상이면 끌어서 이동(pan). 끄려면 zoom:false / pan:false  */
 const CH = {}; let chSeq = 0;
 const CW = () => innerWidth < 760 ? 380 : 640;   // 좁은 화면은 좌표 폭을 줄여 글자가 작아지지 않게
@@ -152,15 +153,20 @@ function chartBox(id) {
   const ctl = sp.pan && sp.x.length > 10 ? `<div class="chctl" onclick="event.stopPropagation()">
       <button title="이전" onclick="chNav('${id}',-1)">◀</button><button title="다음" onclick="chNav('${id}',1)">▶</button>
       <button title="축소(더 긴 기간)" onclick="chZoom('${id}',1.6)">－</button><button title="확대(더 짧은 기간)" onclick="chZoom('${id}',0.6)">＋</button>
+      <button title="세로 확대(값 범위 좁히기)" onclick="chY('${id}',0.7)">↕＋</button><button title="세로 축소(값 범위 넓히기)" onclick="chY('${id}',1.4)">↕－</button><button title="세로 자동(원래대로)" onclick="chY('${id}',0)">↕자동</button>
       <span class="mut" id="lab-${id}">${chLabel(sp)}</span></div>` : '';
+  const yax = sp.pan && !sp.mini ? `<div class="yax" data-ych="${id}" style="width:${(52 / sp.W * 100).toFixed(2)}%" title="위아래로 끌거나 휠: 세로 확대·축소 · 두 번 누르기: 자동"></div>` : '';
   const maL = sp._ma ? `<div class="legend" style="margin:2px 0 0">${sp._ma.map(m => `<span><i style="background:${MA_COL[m.p]};height:3px"></i>${m.p}일 평균</span>`).join('')}</div>` : '';
-  return `<div class="chwrap">${ctl}<div class="ch ${sp.zoom ? 'zoomable' : ''} ${sp.pan ? 'pannable' : ''}" data-ch="${id}" ${sp.zoom && !sp.pan ? `onclick="zoomChart('${id}')"` : ''}>${drawChart(sp)}</div>${maL}</div>`;
+  return `<div class="chwrap">${ctl}<div class="chbox">${yax}<div class="ch ${sp.zoom ? 'zoomable' : ''} ${sp.pan ? 'pannable' : ''}" data-ch="${id}" ${sp.zoom && !sp.pan ? `onclick="zoomChart('${id}')"` : ''}>${drawChart(sp)}</div></div>${maL}</div>`;
 }
 function chLabel(sp) { const a = sp.x[sp.view.end - sp.view.n], b = sp.x[sp.view.end - 1]; return a ? `${String(a).slice(2)} ~ ${String(b).slice(2)} · ${sp.view.n}개` : ''; }
 function chRedraw(id, sync = true) { const sp = CH[id], c = document.querySelector(`.ch[data-ch="${id}"]`); if (!c) return; c.innerHTML = drawChart(sp); const l = $('lab-' + id); if (l) l.textContent = chLabel(sp);
   if (sync && sp.group) Object.keys(CH).forEach(k => { const o = CH[k]; if (k !== id && o.group === sp.group && o.x.length === sp.x.length) { o.view = { ...sp.view }; chRedraw(k, false); } }); }   // 같은 group 차트는 함께 이동
 function chNav(id, dir) { const sp = CH[id], v = sp.view; v.end = Math.max(v.n, Math.min(sp.x.length, v.end + dir * Math.max(1, Math.round(v.n / 2)))); chRedraw(id); }
 function chZoom(id, f) { const sp = CH[id], v = sp.view; v.n = Math.max(Math.min(10, sp.x.length), Math.min(sp.x.length, Math.round(v.n * f))); v.end = Math.max(v.n, v.end); chRedraw(id); }
+function chY(id, f) {   // f=0: 자동. 그 외: 현재 범위의 가운데를 기준으로 f배
+  const sp = CH[id]; if (!sp) return; if (!f) { sp.yv = null; chRedraw(id, false); return; }
+  const b = sp.yv || sp._auto; if (!b) return; const mid = (b.lo + b.hi) / 2, half = (b.hi - b.lo) / 2 * f; sp.yv = { lo: mid - half, hi: mid + half }; chRedraw(id, false); }
 function chRange(id, n) { const sp = CH[id]; sp.view.n = Math.min(n, sp.x.length); sp.view.end = sp.x.length; chRedraw(id);
   document.querySelectorAll(`[data-rg="${id}"]`).forEach(b => b.classList.toggle('on', +b.dataset.n === n)); }
 function drawChart(sp, W = sp.W, H = sp.H) {
@@ -176,6 +182,7 @@ function drawChart(sp, W = sp.W, H = sp.H) {
   L(sp.bands).forEach(b => { if (sp.yMin == null && b.y0 != null && b.y0 > -1e9) lo = Math.min(lo, b.y0 - (b.pad || 0)); if (sp.yMax == null && b.y1 != null && b.y1 < 1e9) hi = Math.max(hi, b.y1 + (b.pad || 0)); });
   if (hi === lo) { hi += 1; lo -= 1; }
   const padv = (hi - lo) * (sp.type === 'bar' || sp.yMin != null ? 0.02 : 0.06); if (sp.yMin == null) lo -= padv; if (sp.yMax == null) hi += padv;
+  sp._auto = { lo, hi }; if (sp.yv && sp.yv.hi > sp.yv.lo) { lo = sp.yv.lo; hi = sp.yv.hi; }   // 세로축을 손으로 바꾼 경우
   const pw = W - Lm - Rm, ph = H - T - B, X = i => Lm + (x.length === 1 ? pw / 2 : i / (x.length - 1) * pw), Y = v => T + (hi - v) / (hi - lo) * ph;
   let g = '';
   L(sp.bands).forEach(b => { const y0 = Math.max(lo, b.y0 ?? lo), y1 = Math.min(hi, b.y1 ?? hi); if (y1 > y0) {
@@ -186,6 +193,7 @@ function drawChart(sp, W = sp.W, H = sp.H) {
     const xf = sp.xfmt || (t => String(t).slice(2));
     [0, Math.floor((x.length - 1) / 2), x.length - 1].filter((v, i, a) => a.indexOf(v) === i).forEach((i, k, a) => { g += `<text x="${X(i)}" y="${H - 6}" font-size="10" text-anchor="${a.length === 1 ? 'middle' : ['start', 'middle', 'end'][k]}" fill="var(--muted)">${esc(xf(x[i]))}</text>`; });
   }
+  const cid = 'cp' + (++chSeq); g += `<clipPath id="${cid}"><rect x="${Lm - 6}" y="${T - 6}" width="${pw + 12}" height="${ph + 12}"/></clipPath><g clip-path="url(#${cid})">`;
   if (sp.type === 'bar') {
     const bw = Math.max(1, Math.min(14, pw / x.length * 0.72)), y0 = Y(Math.max(lo, Math.min(hi, 0)));
     g += `<line x1="${Lm}" x2="${W - Rm}" y1="${y0}" y2="${y0}" stroke="var(--muted)"/>`;
@@ -200,6 +208,9 @@ function drawChart(sp, W = sp.W, H = sp.H) {
     const li = s.v.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
     if (li != null && li >= 0) g += `<circle cx="${X(li)}" cy="${Y(s.v[li])}" r="${mini ? 2.5 : 3.5}" fill="${s.color}"/>`; });
   mas.forEach(m => { g += line(m.v, MA_COL[m.p], 1.6); });
+  if (sp.type !== 'bar') L(sp.bands).filter(b => b.mark).forEach(b => ser.forEach(s => s.v.forEach((v, i) => {   // 과매수·과매도 등 구간에 들어간 날 점 표시
+    if (v != null && v >= (b.y0 ?? -Infinity) && v <= (b.y1 ?? Infinity)) g += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${mini ? 1.4 : 2.2}" fill="${b.mark}"/>`; })));
+  g += '</g>';
   g += `<line class="guide" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--ink)" stroke-dasharray="3 3" visibility="hidden"/>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" data-l="${Lm}" data-r="${Rm}" data-w="${W}" role="img" aria-label="${esc(sp.title || '차트')}">${g}</svg>`;
 }
@@ -216,19 +227,39 @@ function chartHover(c, e) {
   if (sp.extra) h += sp.extra(gi);
   tip(h, e);
 }
+/* 세로축(왼쪽 숫자 칸) 끌기: 위로 = 확대(범위 좁힘), 아래로 = 축소. 휠도 같음. 두 번 누르면 자동 */
+let YDRAG = null;
+document.addEventListener('pointerdown', e => {
+  const a = e.target.closest && e.target.closest('.yax'); if (!a) return;
+  const sp = CH[a.dataset.ych]; if (!sp || !sp._auto) return;
+  e.preventDefault(); try { a.setPointerCapture(e.pointerId); } catch (x) { }
+  YDRAG = { id: a.dataset.ych, y0: e.clientY, b: { ...(sp.yv || sp._auto) }, h: a.getBoundingClientRect().height || 200 };
+});
+document.addEventListener('pointermove', e => {
+  if (!YDRAG) return; const sp = CH[YDRAG.id], b = YDRAG.b, f = Math.exp((e.clientY - YDRAG.y0) / YDRAG.h * 2.5);
+  const mid = (b.lo + b.hi) / 2, half = (b.hi - b.lo) / 2 * f; sp.yv = { lo: mid - half, hi: mid + half }; chRedraw(YDRAG.id, false);
+});
+document.addEventListener('pointerup', () => { YDRAG = null; });
+document.addEventListener('pointercancel', () => { YDRAG = null; });
+document.addEventListener('dblclick', e => { const a = e.target.closest && e.target.closest('.yax'); if (a) chY(a.dataset.ych, 0); });
+document.addEventListener('wheel', e => { const a = e.target.closest && e.target.closest('.yax'); if (!a) return; e.preventDefault(); chY(a.dataset.ych, e.deltaY > 0 ? 1.15 : 0.87); }, { passive: false });
 /* 끌어서 좌우 이동(마우스·손가락). 거의 안 움직이고 떼면 '누름'으로 보고 크게 보기 */
 let DRAG = null;
 document.addEventListener('pointerdown', e => {
   const c = e.target.closest && e.target.closest('.ch.pannable'); if (!c) return;
-  const sp = CH[c.dataset.ch]; DRAG = { c, id: c.dataset.ch, x0: e.clientX, y0: e.clientY, end0: sp.view.end, moved: false, w: c.getBoundingClientRect().width };
+  const sp = CH[c.dataset.ch], r = c.getBoundingClientRect();
+  DRAG = { c, id: c.dataset.ch, x0: e.clientX, y0: e.clientY, end0: sp.view.end, moved: false, w: r.width, h: r.height, yv0: sp.yv && e.pointerType === 'mouse' ? { ...sp.yv } : null };
 });
 document.addEventListener('pointermove', e => {
   if (!DRAG) return; const dx = e.clientX - DRAG.x0;
-  if (!DRAG.moved && Math.abs(dx) < 6) return;
-  if (!DRAG.moved && Math.abs(e.clientY - DRAG.y0) > Math.abs(dx)) { DRAG = null; return; }   // 세로로 움직이면 화면 스크롤로 둠
+  const dy = e.clientY - DRAG.y0;
+  if (!DRAG.moved && !DRAG.yv0 && Math.abs(dx) < 6) return;
+  if (!DRAG.moved && !DRAG.yv0 && Math.abs(dy) > Math.abs(dx)) { DRAG = null; return; }   // 세로로 움직이면 화면 스크롤로 둠(세로를 손으로 바꾼 마우스 끌기는 예외)
+  if (!DRAG.moved && DRAG.yv0 && Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
   DRAG.moved = true; const sp = CH[DRAG.id], v = sp.view;
+  if (DRAG.yv0) { const k = dy / (DRAG.h * 0.8) * (DRAG.yv0.hi - DRAG.yv0.lo); sp.yv = { lo: DRAG.yv0.lo + k, hi: DRAG.yv0.hi + k }; }
   const shift = Math.round(-dx / (DRAG.w * 0.85) * v.n), ne = Math.max(v.n, Math.min(sp.x.length, DRAG.end0 + shift));
-  if (ne !== v.end) { v.end = ne; chRedraw(DRAG.id); }
+  if (ne !== v.end || DRAG.yv0) { v.end = ne; chRedraw(DRAG.id); }
   const cc = document.querySelector(`.ch[data-ch="${DRAG.id}"]`);   // 끄는 동안에도 손가락·마우스 위치의 날짜 값을 계속 보여줌
   if (cc) chartHover(cc, e);
 });
@@ -242,7 +273,7 @@ function zoomChart(id, n) {
   CH[z] = { ...bs, group: null, zoom: false, mini: false, pan: true, W: innerWidth < 760 ? 420 : 900, H: innerWidth < 760 ? 300 : 400, view: { n: Math.min(n, sp.x.length), end: sp.x.length } };
   openModal(`<h2>${esc(sp.title || '차트')}</h2>${sp.legend || ''}<div class="seg" style="margin:4px 0 8px">${opts.map(([k, l]) => `<button data-rg="${z}" data-n="${Math.min(k, sp.x.length)}" class="${Math.min(k, sp.x.length) === Math.min(n, sp.x.length) ? 'on' : ''}" onclick="chRange('${z}',${Math.min(k, sp.x.length)})">${l}</button>`).join('')}</div>
     ${chartBox(z)}
-    ${sp.note ? `<p class="mut">${sp.note}</p>` : ''}${sp.zoomExtra ? sp.zoomExtra() : ''}<p class="mut">끌어서 좌우로 이동, ＋/－로 확대·축소, 마우스를 올리면 그날 값. 뒤로가기(←)나 ✕로 닫습니다.</p>`, true);
+    ${sp.note ? `<p class="mut">${sp.note}</p>` : ''}${sp.zoomExtra ? sp.zoomExtra() : ''}<p class="mut">끌어서 좌우로 이동, ＋/－로 기간 확대·축소, ↕＋/↕－ 또는 왼쪽 숫자 칸을 위아래로 끌기(휠)로 세로 확대·축소, ↕자동·숫자 칸 두 번 누르기로 원래대로. 마우스를 올리면 그날 값. 뒤로가기(←)나 ✕로 닫습니다.</p>`, true);
 }
 const legend = items => `<div class="legend">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
 
@@ -444,12 +475,13 @@ function indicatorBlock(O) {
   const dates = ks.map(r => r[0]), cq = Object.fromEntries(kq.map(r => [r[0], r[1]]));
   const rK = rsi(ks.map(r => r[1])), rQ = rsi(dates.map(d => cq[d] ?? null).map((v, i, a) => v ?? a[i - 1] ?? null));
   const last = a => { for (let i = a.length - 1; i >= 0; i--) if (a[i] != null) return a[i]; return null; };
+  const zt = (v, hi, lo, h, l) => v == null ? '' : v >= hi ? ` <b style="color:#e11d48">${h}</b>` : v <= lo ? ` <b style="color:#2563eb">${l}</b>` : '';   // 구간을 넘으면 제목에 강조
   const rsiC = chart({ type: 'line', title: 'RSI(14) 코스피·코스닥', x: dates, series: [{ name: '코스피', color: COL['코스피'], v: rK }, { name: '코스닥', color: COL['코스닥'], v: rQ }],
-    fmt: v => v.toFixed(1), yMin: 0, yMax: 100, bands: [{ y0: 70, y1: 100, fill: 'rgba(225,29,72,.08)', label: '과매수 70↑' }, { y0: 0, y1: 30, fill: 'rgba(37,99,235,.08)', label: '과매도 30↓' }],
+    fmt: v => v.toFixed(1), yMin: 0, yMax: 100, bands: [{ y0: 70, y1: 100, fill: 'rgba(225,29,72,.08)', label: '과매수 70↑', mark: '#e11d48' }, { y0: 0, y1: 30, fill: 'rgba(37,99,235,.08)', label: '과매도 30↓', mark: '#2563eb' }],
     zoom: true, pan: true, range: 120, legend: legend([['코스피', COL['코스피']], ['코스닥', COL['코스닥']]]), note: 'RSI(14, Wilder): 14거래일 상승폭 평균 ÷ (상승+하락폭 평균) × 100. 70 이상 과매수, 30 이하 과매도.' });
   const B = O.breadth, adr = m => B.map((r, i) => { if (i < 19) return null; let u = 0, d = 0; for (let j = i - 19; j <= i; j++) { const x = B[j][1][m]; if (x) { u += x[0]; d += x[1]; } } return d ? u / d * 100 : null; });
   const adrC = B.length >= 20 ? chart({ type: 'line', title: 'ADR(20일) 코스피·코스닥', x: B.map(r => r[0]), series: [{ name: '코스피', color: COL['코스피'], v: adr('코스피') }, { name: '코스닥', color: COL['코스닥'], v: adr('코스닥') }],
-    fmt: v => v.toFixed(1) + '%', bands: [{ y0: 120, y1: 1e10, fill: 'rgba(225,29,72,.08)', label: '과열 120↑', pad: 5 }, { y0: -1e10, y1: 75, fill: 'rgba(37,99,235,.08)', label: '침체 75↓', pad: 5 }],
+    fmt: v => v.toFixed(1) + '%', bands: [{ y0: 120, y1: 1e10, fill: 'rgba(225,29,72,.08)', label: '과열 120↑', pad: 5, mark: '#e11d48' }, { y0: -1e10, y1: 75, fill: 'rgba(37,99,235,.08)', label: '침체 75↓', pad: 5, mark: '#2563eb' }],
     zoom: true, pan: true, range: 120, legend: legend([['코스피', COL['코스피']], ['코스닥', COL['코스닥']]]), note: 'ADR(등락비율) = 20거래일 상승 종목 수 합 ÷ 하락 종목 수 합 × 100. 120 이상 과열, 75 이하 침체(통상 기준).' })
     : `<p class="mut" style="padding:20px 0">ADR은 20거래일 상승·하락 종목 수가 필요합니다. 현재 <b>${B.length}/20일</b> 수집(10/27부터 기록). 과거 일별 종목 수는 키움 API에 없어 매일 쌓아 갑니다.</p>`;
   const P = O.per, PL = O.perLong, kw = m => P.length ? P[P.length - 1][1][m] : null;
@@ -460,20 +492,20 @@ function indicatorBlock(O) {
     const st = perStat(m);
     if (st && PL.dates.length >= 20) return chart({ type: 'line', title: `${m} PER(추정 · DART 3년)`, x: PL.dates, series: [{ name: m + ' PER', color: COL[m], v: PL[m] }], fmt: v => v.toFixed(1) + '배',
       zoom: true, pan: true, range: Math.min(250, PL.dates.length), ma: [20, 60],
-      bands: [{ y0: st.mean + st.sd, y1: 1e10, fill: 'rgba(225,29,72,.07)', label: `+1σ ${(st.mean + st.sd).toFixed(1)}배↑` }, { y0: -1e10, y1: st.mean - st.sd, fill: 'rgba(37,99,235,.07)', label: `−1σ ${(st.mean - st.sd).toFixed(1)}배↓` }],
+      bands: [{ y0: st.mean + st.sd, y1: 1e10, fill: 'rgba(225,29,72,.07)', label: `+1σ ${(st.mean + st.sd).toFixed(1)}배↑`, mark: '#e11d48' }, { y0: -1e10, y1: st.mean - st.sd, fill: 'rgba(37,99,235,.07)', label: `−1σ ${(st.mean - st.sd).toFixed(1)}배↓`, mark: '#2563eb' }],
       extra: i => `<br><small>계산 종목 ${PL['n' + m][i] ?? '-'}개 · 3년 평균 ${st.mean.toFixed(1)}배</small>`,
       note: `${esc(PL.method || '')}. 지금 상위 300 종목만 써서 과거로 갈수록 '살아남은 종목' 편향이 생기고, 연결 당기순이익(비지배 몫 포함)이라 KRX 공식 PER보다 낮게 나올 수 있습니다. 음영 = 3년 평균 ±1 표준편차.`,
       zoomExtra: () => tbl(['구분', '값'], [['현재', st.last.toFixed(2) + '배'], ['3년 평균 / 표준편차', `${st.mean.toFixed(2)} / ${st.sd.toFixed(2)}`], ['3년 최저 ~ 최고', `${st.min.toFixed(1)} ~ ${st.max.toFixed(1)}배`], ['3년 중 현재 위치(백분위)', st.pctl + '%'], ['키움 PER 조화평균(오늘)', kw(m) != null ? kw(m) + '배' : '-']]) });
     if (P.length >= 2) return chart({ type: 'line', title: `${m} PER(추정)`, x: P.map(r => r[0]), series: [{ name: m, color: COL[m], v: P.map(r => r[1][m] ?? null) }], fmt: v => v.toFixed(2) + '배', zoom: true, pan: true,
       note: '시총 상위 300 중 흑자 종목의 Σ시가총액 ÷ Σ(시가총액/PER). KRX 공식 지수 PER과 다를 수 있습니다.' });
     return `<p class="mut" style="padding:14px 0">${P.length ? `현재 <b>${kw(m) ?? '-'}배</b> · ` : ''}3년 PER은 2차(17:30) 수집 때 DART 분기 실적으로 계산합니다.</p>`; };
-  const perH = m => { const st = perStat(m); return st ? `현재 ${st.last.toFixed(1)}배 · 3년 평균 ${st.mean.toFixed(1)} · 위치 ${st.pctl}%` : (kw(m) != null ? kw(m) + '배' : ''); };
+  const perH = m => { const st = perStat(m); return st ? `현재 ${st.last.toFixed(1)}배${zt(st.last, st.mean + st.sd, st.mean - st.sd, '+1σ 위', '−1σ 아래')} · 3년 평균 ${st.mean.toFixed(1)} · 위치 ${st.pctl}%` : (kw(m) != null ? kw(m) + '배' : ''); };
   return `<h3>시장 지표 · ADR · RSI · PER</h3><div class="grid3">
-    <div class="card"><h4>RSI(14) <small>코스피 ${last(rK)?.toFixed(1) ?? '-'} · 코스닥 ${last(rQ)?.toFixed(1) ?? '-'}</small></h4>${legend([['코스피', COL['코스피']], ['코스닥', COL['코스닥']]])}${rsiC}</div>
-    <div class="card"><h4>ADR(20일) <small>${B.length >= 20 ? `코스피 ${last(adr('코스피'))?.toFixed(0)}% · 코스닥 ${last(adr('코스닥'))?.toFixed(0)}%` : '수집 중'}</small></h4>${B.length >= 20 ? legend([['코스피', COL['코스피']], ['코스닥', COL['코스닥']]]) : ''}${adrC}</div>
+    <div class="card"><h4>RSI(14) <small>코스피 ${last(rK)?.toFixed(1) ?? '-'}${zt(last(rK), 70, 30, '과매수', '과매도')} · 코스닥 ${last(rQ)?.toFixed(1) ?? '-'}${zt(last(rQ), 70, 30, '과매수', '과매도')}</small></h4>${legend([['코스피', COL['코스피']], ['코스닥', COL['코스닥']]])}${rsiC}</div>
+    <div class="card"><h4>ADR(20일) <small>${B.length >= 20 ? `코스피 ${last(adr('코스피'))?.toFixed(0)}%${zt(last(adr('코스피')), 120, 75, '과열', '침체')} · 코스닥 ${last(adr('코스닥'))?.toFixed(0)}%${zt(last(adr('코스닥')), 120, 75, '과열', '침체')}` : '수집 중'}</small></h4>${B.length >= 20 ? legend([['코스피', COL['코스피']], ['코스닥', COL['코스닥']]]) : ''}${adrC}</div>
     <div class="card"><h4>코스피 PER(추정) <small>${perH('코스피')}</small></h4>${perC('코스피')}</div>
     <div class="card"><h4>코스닥 PER(추정) <small>${perH('코스닥')}</small></h4>${perC('코스닥')}</div></div>
-    <p class="mut">차트를 좌우로 끌면 지난 구간, ◀ ▶ ＋ －로 이동·확대, 짧게 누르면 크게 보기(기간 선택). 선 = 값, 노랑·분홍·보라 = 5·20·60일 이동평균. 이 페이지 날짜(${cur})까지의 값입니다.</p>`;
+    <p class="mut">차트를 좌우로 끌면 지난 구간, ◀ ▶ ＋ －로 이동·확대, ↕＋ ↕－ 또는 왼쪽 숫자 칸을 위아래로 끌면 세로 확대·축소(↕자동·두 번 누르기 = 원래대로), 짧게 누르면 크게 보기(기간 선택). 선 = 값, 노랑·분홍·보라 = 5·20·60일 이동평균, 빨강·파랑 점 = 과매수·과열(+1σ)·과매도·침체(−1σ) 구간에 들어간 날. 이 페이지 날짜(${cur})까지의 값입니다.</p>`;
 }
 
 /* ── 상승·보합·하락 막대 ── */
