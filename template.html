@@ -130,7 +130,9 @@ document.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') o
 /* ───────── 차트 엔진(SVG) ─────────
    spec = {type:'line'|'bar', x:[날짜], series:[{name,color,v:[값|null]}], fmt:값→글자, bands:[{y0,y1,fill,label}],
            yMin,yMax, title, zoom:true(누르면 크게), pan:true(끌어서 좌우 이동·확대/축소 버튼), ma:[5,20](이동평균),
-           mini:true, extra:(i)=>툴팁 추가 글, range:처음 보이는 개수, xfmt:x→글자 }  */
+           mini:true, extra:(i)=>툴팁 추가 글, range:처음 보이는 개수, xfmt:x→글자,
+           miniH:작은 차트 높이, big:{크게 볼 때만 덮어쓸 값, 예: ma} }
+   공통 기본값(2026-12-13): 모든 차트는 누르면 크게(zoom), 11개 이상이면 끌어서 이동(pan). 끄려면 zoom:false / pan:false  */
 const CH = {}; let chSeq = 0;
 const CW = () => innerWidth < 760 ? 380 : 640;   // 좁은 화면은 좌표 폭을 줄여 글자가 작아지지 않게
 const MA_COL = { 5: 'var(--m5)', 20: 'var(--m20)', 60: 'var(--m60)', 120: 'var(--m60)' };
@@ -138,7 +140,9 @@ function movingAvg(v, p) { const o = []; let s = 0, c = 0; const q = [];
   v.forEach(x => { q.push(x); if (x != null) { s += x; c++; } if (q.length > p) { const y = q.shift(); if (y != null) { s -= y; c--; } } o.push(q.length === p && c === p ? s / p : null); }); return o; }
 function chart(spec, W = CW(), H = 190) {
   const id = 'c' + (++chSeq); CH[id] = spec;
-  spec.W = W; spec.H = spec.mini ? 64 : H;
+  if (spec.zoom == null) spec.zoom = true;
+  if (spec.pan == null && !spec.mini) spec.pan = spec.x.length > 10;
+  spec.W = W; spec.H = spec.mini ? (spec.miniH || 64) : H;
   spec.view = { n: Math.max(1, Math.min(spec.range || spec.x.length, spec.x.length)), end: spec.x.length };
   if (spec.ma && !spec._ma) spec._ma = spec.ma.map(p => ({ p, v: movingAvg(spec.series[0].v, p) }));
   return chartBox(id);
@@ -234,22 +238,27 @@ function zoomChart(id, n) {
   n = n || Math.min(sp.x.length, Math.max(sp.view ? sp.view.n : 0, sp.range || 0, 120));
   const opts = [[20, '1달'], [60, '3달'], [120, '6달'], [250, '1년'], [750, '3년'], [sp.x.length, '전체']].filter(([k], i, a) => k < sp.x.length || i === a.length - 1);
   const z = 'z' + (++chSeq);
-  CH[z] = { ...sp, group: null, zoom: false, mini: false, pan: true, W: innerWidth < 760 ? 420 : 900, H: innerWidth < 760 ? 300 : 400, view: { n: Math.min(n, sp.x.length), end: sp.x.length } };
+  const bs = { ...sp, ...(sp.big || {}) }; if (sp.big && sp.big.ma) bs._ma = sp.big.ma.map(p => ({ p, v: movingAvg(bs.series[0].v, p) }));
+  CH[z] = { ...bs, group: null, zoom: false, mini: false, pan: true, W: innerWidth < 760 ? 420 : 900, H: innerWidth < 760 ? 300 : 400, view: { n: Math.min(n, sp.x.length), end: sp.x.length } };
   openModal(`<h2>${esc(sp.title || '차트')}</h2>${sp.legend || ''}<div class="seg" style="margin:4px 0 8px">${opts.map(([k, l]) => `<button data-rg="${z}" data-n="${Math.min(k, sp.x.length)}" class="${Math.min(k, sp.x.length) === Math.min(n, sp.x.length) ? 'on' : ''}" onclick="chRange('${z}',${Math.min(k, sp.x.length)})">${l}</button>`).join('')}</div>
     ${chartBox(z)}
-    ${sp.note ? `<p class="mut">${sp.note}</p>` : ''}${sp.zoomExtra ? sp.zoomExtra() : ''}<p class="mut">끌어서 좌우로 이동, ＋/－로 확대·축소, 마우스를 올리면 그날 값. 뒤로가기(←)나 ✕로 닫습니다.</p>`);
+    ${sp.note ? `<p class="mut">${sp.note}</p>` : ''}${sp.zoomExtra ? sp.zoomExtra() : ''}<p class="mut">끌어서 좌우로 이동, ＋/－로 확대·축소, 마우스를 올리면 그날 값. 뒤로가기(←)나 ✕로 닫습니다.</p>`, true);
 }
 const legend = items => `<div class="legend">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
 
 /* ── 팝업(뒤로가기로 닫힘) ── */
-function openModal(html) {
+const MSTACK = [];   // 열린 모달 위에 '쌓아서' 연 경우(차트 크게 보기) 이전 화면을 기억해 뒤로가기·✕로 한 단계씩 돌아감
+function openModal(html, stack = false) {   // stack=false(기본): 열린 모달의 내용만 바꿈(불러오는 중 → 내용 등, 예전 동작 그대로)
   $('tip').style.display = 'none';
+  if (stack && $('modal').style.display === 'block') { MSTACK.push($('mbody').innerHTML); history.pushState({ m: MSTACK.length + 1 }, ''); }
+  else { if ($('modal').style.display !== 'block') MSTACK.length = 0; if (!(history.state && history.state.m)) history.pushState({ m: 1 }, ''); }
   $('mbody').innerHTML = html; $('modal').style.display = 'block'; document.body.style.overflow = 'hidden'; $('modal').scrollTop = 0;
-  if (!(history.state && history.state.m)) history.pushState({ m: 1 }, '');
 }
-function hideModal() { $('modal').style.display = 'none'; document.body.style.overflow = ''; $('tip').style.display = 'none'; }
+function hideModal() { MSTACK.length = 0; $('modal').style.display = 'none'; document.body.style.overflow = ''; $('tip').style.display = 'none'; }
 function closeModal() { if (history.state && history.state.m) history.back(); else hideModal(); }
-window.addEventListener('popstate', () => { if (!(history.state && history.state.m)) hideModal(); });
+window.addEventListener('popstate', () => {
+  if (MSTACK.length && $('modal').style.display === 'block') { $('tip').style.display = 'none'; $('mbody').innerHTML = MSTACK.pop(); return; }
+  if (!(history.state && history.state.m)) hideModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('modal').style.display === 'block') closeModal(); });
 
 /* ───────── 시계열 계산 ───────── */
@@ -297,10 +306,13 @@ function amountBlock(O) {
 
 /* ── 1-c. 지수 당일 범위(index_hl) · 해외 대용 ETF(global) — series.json 새 칸, 없으면 표시 안 함 ── */
 const GLOBAL_NM = { QQQ: '나스닥100', SPY: 'S&P500', IBIT: '비트코인', ETHA: '이더리움', GLD: '금', TLT: '미국채20년' };
-const spark20 = v => { const p = v.filter(x => x != null && isFinite(x)); if (p.length < 2) return '';
-  const lo = Math.min(...p), hi = Math.max(...p), W = 110, H = 26, X = i => 2 + i * (W - 4) / (p.length - 1), Y = x => 3 + (hi - x) / ((hi - lo) || 1) * (H - 6);
-  const c = p[p.length - 1] >= p[0] ? 'var(--up)' : 'var(--dn)';
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="vertical-align:middle"><polyline points="${p.map((x, i) => X(i).toFixed(1) + ',' + Y(x).toFixed(1)).join(' ')}" fill="none" stroke="${c}" stroke-width="1.6"/></svg>`; };
+function etfMini(k, r) {   // 표 안 작은 차트(최근 21거래일). 누르면 전체 기간 크게 + 20·60일 평균 + 시가·고가·저가
+  const w = r.slice(-21), up = w[w.length - 1][4] >= w[0][4];
+  return `<div style="width:120px;display:inline-block;cursor:zoom-in" title="누르면 크게">${chart({ type: 'line', mini: true, miniH: 30, range: 21,
+    title: `${GLOBAL_NM[k]} 대용 ${k} 종가 (미국 거래일)`, x: r.map(x => x[0]), series: [{ name: k, color: up ? 'var(--up)' : 'var(--dn)', v: r.map(x => x[4]) }],
+    fmt: v => '$' + v.toFixed(2), extra: i => `<br>시가 $${r[i][1]} · 고가 $${r[i][2]} · 저가 $${r[i][3]}`, big: { ma: [20, 60] },
+    note: '키움 REST 미국주식 일봉(usa06012). 한국 시각 다음 날 아침에 확정되는 미국 정규장 종가입니다.' }, 120)}</div>`;
+}
 function rangeBlock(S) {
   const HL = S.index_hl || {}, IX = S.index || {};
   const rows = ['코스피', '코스닥'].map(m => {
@@ -317,7 +329,7 @@ function globalBlock(S) {
     const r = L(G[k]).filter(x => x[0] < cur); if (r.length < 2) return null;   // 이 날짜(한국) 아침까지 끝난 미국 거래일만
     const t = r[r.length - 1], p = r[r.length - 2], w = r.slice(-21);
     return [`${GLOBAL_NM[k]} <small class="mut">${k}</small>`, '$' + t[4].toFixed(2), pctn((t[4] / p[4] - 1) * 100),
-      pctn((t[4] / w[0][4] - 1) * 100), spark20(w.map(x => x[4])), `<small class="mut">${esc(t[0])}</small>`];
+      pctn((t[4] / w[0][4] - 1) * 100), etfMini(k, r), `<small class="mut">${esc(t[0])}</small>`];
   }).filter(Boolean);
   if (!rows.length) return S.global && !Object.values(G).some(a => L(a).length) ? '<h3>해외 대용 ETF</h3><p class="mut">자료 수집 중 — 매일 12:00 회차에 미국 전일 종가를 받습니다.</p>' : '';   // 자료가 있는데 이 날짜 이전 값이 없으면(오래된 날짜) 숨김
   return '<h3>해외 대용 ETF <small class="mut">미국 전일 종가 · 실시간 아님</small></h3>' + tbl(['구분', '종가', '전일비', '20거래일', '추세', '미국 거래일'], rows) +
@@ -980,7 +992,7 @@ function calDraw() {
     }
     h += '</div><p class="mut">여러 날 이어지는 일정은 시작일에만 표시합니다.</p>';
   } else {
-    const n = v === 'half' ? 6 : 12, y0 = b.getUTCFullYear(), m0 = v === 'year' ? 0 : b.getUTCMonth();
+    const n = v === 'half' ? 6 : 12, y0 = b.getUTCFullYear(), m0 = b.getUTCMonth();   // 반기·연간 모두 기준 달부터(12월에 연간을 눌러도 내년이 보이게, 2026-12-13)
     h += `<h3>${y0}년 ${m0 + 1}월부터 ${n}개월</h3><div class="cmonths">`;
     for (let k = 0; k < n; k++) {
       const s = new Date(Date.UTC(y0, m0 + k, 1)), e = new Date(Date.UTC(y0, m0 + k + 1, 0)), evs = calEvents(ymd(s), ymd(e)).filter(x => x.date >= ymd(s));
