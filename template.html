@@ -872,9 +872,13 @@ async function render() {
   if (hs.startsWith('memo')) return memoPage();
   const want = isNews ? hs.slice(5) : hs;
   const list = isNews ? DAYS.filter(x => L(x.news).length) : DAYS;
-  const d = list.find(x => x.date === want) || list[0] || DAYS[0];
+  let d = list.find(x => x.date === want) || list[0] || DAYS[0];
+  // 시황 탭은 시황이 있는 날로: 주말·휴일(뉴스만 있는 날)에서 📊 시황을 누르거나(#빈칸) 다른 탭에서 오면 그날 이전 마지막 시황일을 연다(2026-12-13)
+  const mkt = x => x && (DAYS.find(y => y.market && y.date <= x.date) || DAYS.find(y => y.market));
+  if (!isNews && !want && d && !d.market) d = mkt(d) || d;
+  const md = d && d.market ? d : mkt(d);
   const mode = isNews || (d && !d.market) ? 'news' : 'market';
-  $('nav').innerHTML = `<div class="topnav"><a href="#${esc(d ? d.date : '')}" class="${mode === 'market' ? 'on' : ''}">📊 시황</a><a href="#news-${esc(d ? d.date : '')}" class="${mode === 'news' ? 'on' : ''}">📰 뉴스</a><a href="#cal">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo">📝 메모</a></div>` +
+  $('nav').innerHTML = `<div class="topnav"><a href="#${esc(md ? md.date : '')}" class="${mode === 'market' ? 'on' : ''}">📊 시황</a><a href="#news-${esc(d ? d.date : '')}" class="${mode === 'news' ? 'on' : ''}">📰 뉴스</a><a href="#cal">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo">📝 메모</a></div>` +
     (mode === 'news' ? DAYS.filter(x => L(x.news).length) : DAYS).map(x => mode === 'news'
       ? `<a href="#news-${esc(x.date)}" class="${d && x.date === d.date ? 'on' : ''}">${esc(x.date)}<small>${L(x.news).map(k => (ED[k] || [k])[0]).join(' · ')}</small></a>`
       : `<a href="#${esc(x.date)}" class="${d && x.date === d.date ? 'on' : ''}">${esc(x.date)}${x.market ? '' : ' <span style="font-size:10px">📰</span>'}<small>${esc(x.headline)}</small><small>💬 ${load('memo_' + x.date).length}</small></a>`).join('');
