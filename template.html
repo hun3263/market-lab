@@ -133,6 +133,8 @@ document.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') o
            mini:true, extra:(i)=>툴팁 추가 글, range:처음 보이는 개수, xfmt:x→글자,
            miniH:작은 차트 높이, big:{크게 볼 때만 덮어쓸 값, 예: ma}, bands[].mark:구간 안 점 강조 색 }
    draw:'저장키' = 추세선·빗각 채널(크게 보기에서 그리기, 이 브라우저에 저장, 작은 차트엔 안 그림)
+   캔들(2026-12-18): ohlc:[[시가,고가,저가,종가]|null](x와 같은 길이), candle:true면 첫 선 대신 봉, vol:[거래대금]·volName·volFmt,
+     showVol:true면 아래에 거래대금 칸. 크게 보기는 ohlc가 있으면 봉으로 열림(봉/선 버튼, 마지막 선택을 이 브라우저에 기억)
    세로축(2026-12-13): 왼쪽 숫자 칸을 위아래로 끌기·휠 = 세로 확대·축소, 두 번 누르기·'자동' = 원래대로. 세로를 바꾼 뒤엔 마우스로 위아래 끌어 이동
    공통 기본값(2026-12-13): 모든 차트는 누르면 크게(zoom), 11개 이상이면 끌어서 이동(pan). 끄려면 zoom:false / pan:false  */
 const CH = {}; let chSeq = 0;
@@ -155,6 +157,7 @@ function chartBox(id) {
       <button title="이전" onclick="chNav('${id}',-1)">◀</button><button title="다음" onclick="chNav('${id}',1)">▶</button>
       <button title="축소(더 긴 기간)" onclick="chZoom('${id}',1.6)">－</button><button title="확대(더 짧은 기간)" onclick="chZoom('${id}',0.6)">＋</button>
       <button title="세로 확대(값 범위 좁히기)" onclick="chY('${id}',0.7)">↕＋</button><button title="세로 축소(값 범위 넓히기)" onclick="chY('${id}',1.4)">↕－</button><button title="세로 자동(원래대로)" onclick="chY('${id}',0)">↕자동</button>
+      ${sp.ohlc ? `<span class="seg">${[['1', '봉'], ['0', '선']].map(([k, t]) => `<button data-knd="${id}" data-k="${k}" class="${(k === '1') === !!sp.candle ? 'on' : ''}" title="${k === '1' ? '캔들(시가·고가·저가·종가)' : '종가 선'}" onclick="chKind('${id}',${k === '1'})">${t}</button>`).join('')}</span>` : ''}
       <span class="mut" id="lab-${id}">${chLabel(sp)}</span></div>` : '';
   const yax = sp.pan && !sp.mini ? `<div class="yax" data-ych="${id}" style="width:${(52 / sp.W * 100).toFixed(2)}%" title="위아래로 끌거나 휠: 세로 확대·축소 · 두 번 누르기: 자동"></div>` : '';
   const maL = sp._ma ? `<div class="legend" style="margin:2px 0 0">${sp._ma.map(m => `<span><i style="background:${MA_COL[m.p]};height:3px"></i>${m.p}일 평균</span>`).join('')}</div>` : '';
@@ -168,6 +171,13 @@ function chZoom(id, f) { const sp = CH[id], v = sp.view; v.n = Math.max(Math.min
 function chY(id, f) {   // f=0: 자동. 그 외: 현재 범위의 가운데를 기준으로 f배
   const sp = CH[id]; if (!sp) return; if (!f) { sp.yv = null; chRedraw(id, false); return; }
   const b = sp.yv || sp._auto; if (!b) return; const mid = (b.lo + b.hi) / 2, half = (b.hi - b.lo) / 2 * f; sp.yv = { lo: mid - half, hi: mid + half }; chRedraw(id, false); }
+function chKind(id, candle) {   // 봉 ↔ 선. 크게 보기에서 바꾸면 다음에도 그대로
+  const sp = CH[id]; if (!sp) return; sp.candle = candle; if (/^z/.test(id)) try { localStorage.setItem('mlab:candle', candle ? '1' : '0'); } catch (e) { }
+  document.querySelectorAll(`[data-knd="${id}"]`).forEach(b => b.classList.toggle('on', (b.dataset.k === '1') === candle)); chRedraw(id, false); }
+const candlePref = () => { try { return localStorage.getItem('mlab:candle') !== '0'; } catch (e) { return true; } };
+function ohlcRow(o, h, l, c) {   // 시가·고가·저가·종가 중 하나라도 없으면 null. 부호 제거, 고가·저가가 시가·종가를 감싸도록 보정
+  const a = [o, h, l, c].map(v => Math.abs(+v)); if (a.some(v => !v || !isFinite(v))) return null;
+  return [a[0], Math.max(...a), Math.min(...a), a[3]]; }
 function chRange(id, n) { const sp = CH[id]; sp.view.n = Math.min(n, sp.x.length); sp.view.end = sp.x.length; chRedraw(id);
   document.querySelectorAll(`[data-rg="${id}"]`).forEach(b => b.classList.toggle('on', +b.dataset.n === n)); }
 function drawChart(sp, W = sp.W, H = sp.H) {
@@ -176,7 +186,8 @@ function drawChart(sp, W = sp.W, H = sp.H) {
   const mas = (sp._ma || []).map(m => ({ ...m, v: m.v.slice(s0, end) }));
   if (!x.length) return '<p class="mut">자료 수집 중</p>';
   const mini = sp.mini, Lm = mini ? 4 : 52, Rm = mini ? 4 : 10, T = mini ? 4 : 10, B = mini ? 4 : 22;
-  const vals = ser.flatMap(s => s.v).concat(mas.flatMap(m => m.v)).filter(v => v != null && isFinite(v));
+  const oh = sp.candle && sp.ohlc ? sp.ohlc.slice(s0, end) : null, vol = !mini && sp.showVol && sp.vol ? sp.vol.slice(s0, end) : null;
+  const vals = ser.flatMap((s, k) => oh && k === 0 ? [] : s.v).concat(mas.flatMap(m => m.v), oh ? oh.flatMap((r, i) => r ? [r[1], r[2]] : [ser[0].v[i]]) : []).filter(v => v != null && isFinite(v));
   if (!vals.length) return '<p class="mut">표시할 값이 없습니다</p>';
   let lo = sp.yMin ?? Math.min(...vals), hi = sp.yMax ?? Math.max(...vals);
   if (sp.type === 'bar' && !sp.noZero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
@@ -184,7 +195,8 @@ function drawChart(sp, W = sp.W, H = sp.H) {
   if (hi === lo) { hi += 1; lo -= 1; }
   const padv = (hi - lo) * (sp.type === 'bar' || sp.yMin != null ? 0.02 : 0.06); if (sp.yMin == null) lo -= padv; if (sp.yMax == null) hi += padv;
   sp._auto = { lo, hi }; if (sp.yv && sp.yv.hi > sp.yv.lo) { lo = sp.yv.lo; hi = sp.yv.hi; }   // 세로축을 손으로 바꾼 경우
-  const pw = W - Lm - Rm, ph = H - T - B, X = i => Lm + (x.length === 1 ? pw / 2 : i / (x.length - 1) * pw), Y = v => T + (hi - v) / (hi - lo) * ph;
+  const VH = vol ? Math.round((H - T - B) * 0.2) : 0;   // 아래 거래대금 칸 높이(가격 칸은 그만큼 줄어듦)
+  const pw = W - Lm - Rm, ph = H - T - B - VH, X = i => Lm + (x.length === 1 ? pw / 2 : i / (x.length - 1) * pw), Y = v => T + (hi - v) / (hi - lo) * ph;
   let g = '';
   L(sp.bands).forEach(b => { const y0 = Math.max(lo, b.y0 ?? lo), y1 = Math.min(hi, b.y1 ?? hi); if (y1 > y0) {
     g += `<rect x="${Lm}" y="${Y(y1)}" width="${pw}" height="${Y(y0) - Y(y1)}" fill="${b.fill}"/>`;
@@ -194,7 +206,7 @@ function drawChart(sp, W = sp.W, H = sp.H) {
     const xf = sp.xfmt || (t => String(t).slice(2));
     [0, Math.floor((x.length - 1) / 2), x.length - 1].filter((v, i, a) => a.indexOf(v) === i).forEach((i, k, a) => { g += `<text x="${X(i)}" y="${H - 6}" font-size="10" text-anchor="${a.length === 1 ? 'middle' : ['start', 'middle', 'end'][k]}" fill="var(--muted)">${esc(xf(x[i]))}</text>`; });
   }
-  const cid = 'cp' + (++chSeq); g += `<clipPath id="${cid}"><rect x="${Lm - 6}" y="${T - 6}" width="${pw + 12}" height="${ph + 12}"/></clipPath><g clip-path="url(#${cid})">`;
+  const cid = 'cp' + (++chSeq); g += `<clipPath id="${cid}"><rect x="${Lm - 6}" y="${T - 6}" width="${pw + 12}" height="${ph + (VH ? 9 : 12)}"/></clipPath><g clip-path="url(#${cid})">`;
   if (sp.type === 'bar') {
     const bw = Math.max(1, Math.min(14, pw / x.length * 0.72)), y0 = Y(Math.max(lo, Math.min(hi, 0)));
     g += `<line x1="${Lm}" x2="${W - Rm}" y1="${y0}" y2="${y0}" stroke="var(--muted)"/>`;
@@ -203,7 +215,16 @@ function drawChart(sp, W = sp.W, H = sp.H) {
   }
   const line = (v, color, w, dash) => { let d = '', pen = false; v.forEach((y, i) => { if (y == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(y).toFixed(1); pen = true; });
     return d ? `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ''} stroke-linejoin="round" stroke-linecap="round"/>` : ''; };
-  if (sp.type !== 'bar') ser.forEach(s => {
+  const cw = Math.max(1, Math.min(12, pw / x.length * 0.7));
+  if (oh) oh.forEach((r, i) => {   // 양봉(종가>시가) 빨강·음봉 파랑, 시가=종가면 전일 종가 대비. 시고저가 없는 날은 종가만 가로 눈금
+    const c = ser[0].v[i], xx = X(i);
+    if (!r) { if (c != null) g += `<line x1="${(xx - cw / 2).toFixed(1)}" x2="${(xx + cw / 2).toFixed(1)}" y1="${Y(c).toFixed(1)}" y2="${Y(c).toFixed(1)}" stroke="var(--muted)" stroke-width="1.5"/>`; return; }
+    const [o, h, l, cl] = r, pc = sp.series[0].v[s0 + i - 1], col = cl > o || (cl === o && pc != null && cl >= pc) ? 'var(--up)' : 'var(--dn)';
+    g += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${Y(h).toFixed(1)}" y2="${Y(l).toFixed(1)}" stroke="${col}" stroke-width="1"/>`;
+    if (cw > 2) { const y1 = Y(Math.max(o, cl)), y2 = Y(Math.min(o, cl)); g += `<rect x="${(xx - cw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${cw.toFixed(1)}" height="${Math.max(1, y2 - y1).toFixed(1)}" fill="${col}"/>`; }
+    else g += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${Y(Math.max(o, cl)).toFixed(1)}" y2="${(Y(Math.min(o, cl)) + 1).toFixed(1)}" stroke="${col}" stroke-width="${Math.max(1.5, cw)}"/>`;
+    if (sp.marks) { const m = sp.marks(s0 + i); if (m) g += `<circle cx="${xx.toFixed(1)}" cy="${(Y(h) - 7).toFixed(1)}" r="3.5" fill="${m}" stroke="var(--surface)" stroke-width="1.2"/>`; } });
+  if (sp.type !== 'bar') ser.forEach((s, k) => { if (oh && k === 0) return;
     g += line(s.v, s.color, mini ? 1.6 : 2);
     if (sp.marks) s.v.forEach((v, i) => { const m = sp.marks(s0 + i); if (m && v != null) g += `<circle cx="${X(i)}" cy="${Y(v)}" r="4.5" fill="${m}" stroke="var(--surface)" stroke-width="1.5"/>`; });
     const li = s.v.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
@@ -213,8 +234,15 @@ function drawChart(sp, W = sp.W, H = sp.H) {
   if (sp.type !== 'bar') L(sp.bands).filter(b => b.mark).forEach(b => ser.forEach(s => s.v.forEach((v, i) => {   // 과매수·과매도 등 구간에 들어간 날 점 표시
     if (v != null && v >= (b.y0 ?? -Infinity) && v <= (b.y1 ?? Infinity)) g += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${mini ? 1.4 : 2.2}" fill="${b.mark}"/>`; })));
   g += '</g>';
+  if (vol) {   // 아래 칸: 거래대금 막대(색은 그날 봉과 같게), 보이는 기간의 최대값 기준
+    const vt = H - B - VH + 6, vh = VH - 6, vm = Math.max(...vol.filter(v => v != null && isFinite(v)), 1), vf = sp.volFmt || won0;
+    g += `<line x1="${Lm}" x2="${W - Rm}" y1="${vt - 3}" y2="${vt - 3}" stroke="var(--grid)"/><text x="${Lm - 6}" y="${vt + 8}" font-size="9" text-anchor="end" fill="var(--muted)">${esc(vf(vm))}</text><text x="${Lm + 4}" y="${vt + 8}" font-size="9" fill="var(--muted)">${esc(sp.volName || '거래대금')}</text>`;
+    vol.forEach((v, i) => { if (v == null || !isFinite(v) || v <= 0) return; const r = sp.ohlc && sp.ohlc[s0 + i], pc = sp.series[0].v[s0 + i - 1], c = sp.series[0].v[s0 + i];
+      const up = r ? (r[3] > r[0] || (r[3] === r[0] && pc != null && r[3] >= pc)) : (pc != null && c != null && c >= pc), hh = Math.max(1, v / vm * vh);
+      g += `<rect x="${(X(i) - cw / 2).toFixed(1)}" y="${(vt + vh - hh).toFixed(1)}" width="${cw.toFixed(1)}" height="${hh.toFixed(1)}" fill="${up ? 'var(--up)' : 'var(--dn)'}" opacity=".45"/>`; });
+  }
   g += `<line class="guide" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="var(--ink)" stroke-dasharray="3 3" visibility="hidden"/>`;
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" data-l="${Lm}" data-r="${Rm}" data-w="${W}" data-h="${H}" data-t="${T}" data-b="${B}" data-lo="${lo}" data-hi="${hi}" role="img" aria-label="${esc(sp.title || '차트')}">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" data-l="${Lm}" data-r="${Rm}" data-w="${W}" data-h="${H}" data-t="${T}" data-b="${B + VH}" data-lo="${lo}" data-hi="${hi}" role="img" aria-label="${esc(sp.title || '차트')}">${g}</svg>`;
 }
 function chartHover(c, e) {
   const sp = CH[c.dataset.ch], svg = c.querySelector('svg'); if (!svg || !sp.view) return;
@@ -224,8 +252,11 @@ function chartHover(c, e) {
   gl.setAttribute('x1', gx); gl.setAttribute('x2', gx); gl.setAttribute('visibility', 'visible');
   const gi = s0 + i;
   let h = `<b>${esc(sp.xfmt ? sp.xfmt(sp.x[gi]) : sp.x[gi])}</b>`;
-  sp.series.forEach(s => { const v = s.v[gi]; if (v != null) h += `<br><i style="background:${typeof s.color === 'function' ? s.color(v) : s.color}"></i>${esc(s.name)} <b>${sp.fmt(v)}</b>`; });
+  const oh = sp.ohlc && sp.ohlc[gi], pc = gi > 0 ? sp.series[0].v[gi - 1] : null;
+  if (oh) h += `<br>시 ${sp.fmt(oh[0])} · 고 ${sp.fmt(oh[1])} · 저 ${sp.fmt(oh[2])}<br>종 <b>${sp.fmt(oh[3])}</b>${pc ? ` ${pctn((oh[3] / pc - 1) * 100)}` : ''}`;
+  sp.series.forEach((s, k) => { const v = s.v[gi]; if (oh && k === 0) return; if (v != null) h += `<br><i style="background:${typeof s.color === 'function' ? s.color(v) : s.color}"></i>${esc(s.name)} <b>${sp.fmt(v)}</b>`; });
   (sp._ma || []).forEach(m => { const v = m.v[gi]; if (v != null) h += `<br><i style="background:${MA_COL[m.p]}"></i>${m.p}일 평균 ${sp.fmt(v)}`; });
+  if (sp.vol && sp.vol[gi] != null) h += `<br>${esc(sp.volName || '거래대금')} ${(sp.volFmt || won0)(sp.vol[gi])}`;
   if (sp.extra) h += sp.extra(gi);
   tip(h, e);
 }
@@ -250,6 +281,7 @@ let DRAG = null;
 document.addEventListener('pointerdown', e => {
   const c = e.target.closest && e.target.closest('.ch.pannable'); if (!c) return;
   if (DRW.mode && DRW.id === c.dataset.ch) return;   // 추세선 그리는 중에는 끌기 대신 점 찍기
+  if (drwGrab(c, e)) return;                          // 그린 선 위를 눌렀으면 선 선택·이동(크게 보기에서만)
   const sp = CH[c.dataset.ch], r = c.getBoundingClientRect();
   DRAG = { c, id: c.dataset.ch, x0: e.clientX, y0: e.clientY, end0: sp.view.end, moved: false, w: r.width, h: r.height, yv0: sp.yv && e.pointerType === 'mouse' ? { ...sp.yv } : null };
 });
@@ -266,63 +298,127 @@ document.addEventListener('pointermove', e => {
   const cc = document.querySelector(`.ch[data-ch="${DRAG.id}"]`);   // 끄는 동안에도 손가락·마우스 위치의 날짜 값을 계속 보여줌
   if (cc) chartHover(cc, e);
 });
-document.addEventListener('pointerup', () => { if (DRAG && !DRAG.moved && CH[DRAG.id] && CH[DRAG.id].zoom) zoomChart(DRAG.id); DRAG = null; });
-/* ── 추세선·빗각 채널 (요청 5, 2026-12-13) ──
+document.addEventListener('pointerup', () => { if (DRAG && !DRAG.moved) { if (DRW.sel && DRW.sel.z === DRAG.id) { DRW.sel = null; drwSync(DRAG.id); } else if (CH[DRAG.id] && CH[DRAG.id].zoom) zoomChart(DRAG.id); } DRAG = null; });
+/* ── 추세선·빗각 채널 (요청 5, 2026-12-13 · 선택/이동/개별 삭제/자석/색 2026-12-18) ──
    점은 (날짜, 값)으로 저장 → 확대·이동해도 같은 자리. 가로축은 거래일 순서라 휴일은 건너뜀. 가격축은 선형(로그 아님)
-   선: 두 점을 잇고 오른쪽 끝까지 연장. 빗각 채널: 기준선 두 점 + 셋째 점(반대편 고점·저점)으로 폭을 정하고 같은 기울기 선을 등간격(±1~±n) 또는 피보나치 비율로 복제 */
-const DRW = { mode: null, id: null, pts: [] };
-const DRW_OPT = (() => { try { return JSON.parse(localStorage.getItem('mlab:drawopt')) || { fib: false, n: 2 }; } catch (e) { return { fib: false, n: 2 }; } })();
-const drwGet = k => { try { return JSON.parse(localStorage.getItem('mlab:draw:' + k)) || []; } catch (e) { return []; } };
+   선: 두 점을 잇고 오른쪽 끝까지 연장. 빗각 채널: 기준선 두 점 + 셋째 점(반대편 고점·저점)으로 폭을 정하고 같은 기울기 선을 등간격(±1~±n) 또는 피보나치 비율로 복제
+   선택: 그린 직후 또는 선을 누르면 선택(굵게 + 끝점 동그라미). 몸통 끌기 = 통째 이동, 동그라미 끌기 = 그 점만 이동. ✂ 선택 삭제·Delete 키, 빈 곳 누르기·Esc = 해제
+   휴대폰: 선택된 동안에는 그 차트 위에서 화면이 위아래로 스크롤되지 않음(선을 끌 수 있게). 해제하면 원래대로 */
+const DRW = { mode: null, id: null, pts: [], sel: null };   // sel = { z: 차트 번호, id: 선 번호 }
+let DMOVE = null;                                            // 선을 끄는 중이면 { z, id, part:'a'|'b'|'c'|'body', ... }
+const DRW_OPT = (() => { const d = { fib: false, n: 2, mag: true }; try { return Object.assign(d, JSON.parse(localStorage.getItem('mlab:drawopt')) || {}); } catch (e) { return d; } })();
 const drwPut = (k, v) => { try { localStorage.setItem('mlab:draw:' + k, JSON.stringify(v)); } catch (e) { } };
+const drwNewId = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const drwGet = k => { let a; try { a = JSON.parse(localStorage.getItem('mlab:draw:' + k)) || []; } catch (e) { a = []; }
+  if (a.some(o => !o.id)) { a.forEach(o => { if (!o.id) o.id = drwNewId(); }); drwPut(k, a); }   // 예전에 그린 선에는 번호를 붙여 그대로 사용
+  return a; };
 const FIB = [0.382, 0.618, 1, 1.618, 2.618];
-function drwReset() { DRW.mode = null; DRW.id = null; DRW.pts = []; }
+const DRW_COL = ['#d97706', '#e11d48', '#2563eb', '#059669', '#111827'];   // 주황(기본)·빨강·파랑·초록·검정
+function drwReset() { DRW.mode = null; DRW.id = null; DRW.pts = []; DRW.sel = null; DMOVE = null; }
+const drwSel = z => DRW.sel && DRW.sel.z === z ? drwGet(CH[z].draw).find(o => o.id === DRW.sel.id) || null : null;
+function drwGeom(sp, o) {   // 선 하나 → 그릴 직선들 {시작 위치 i, 값 v, 기울기 m, 굵기, 점선, 글자}과 끝점 [이름, 위치, 값]. 날짜가 이 차트에 없으면 null
+  const at = d => sp.x.indexOf(d), i1 = at(o.a[0]), i2 = at(o.b[0]); if (i1 < 0 || i2 < 0 || i1 === i2) return null;
+  const [ia, va, ib, vb] = i1 < i2 ? [i1, o.a[1], i2, o.b[1]] : [i2, o.b[1], i1, o.a[1]], m = (vb - va) / (ib - ia);
+  const ln = [{ i: ia, v: va, m, w: 2, lab: o.t === 'ch' ? '기준' : '' }], pt = [['a', i1, o.a[1]], ['b', i2, o.b[1]]];
+  if (o.t === 'ch' && o.c) { const ic = at(o.c[0]); if (ic >= 0) { const off = o.c[1] - (va + m * (ic - ia)); pt.push(['c', ic, o.c[1]]);
+    const ks = o.fib ? FIB : Array.from({ length: o.n || 2 }, (_, j) => j + 1);
+    ks.forEach(k => [1, -1].forEach(sg => ln.push({ i: ia, v: va + sg * k * off, m, w: 1.2, dash: '5 4', lab: (sg > 0 ? '+' : '−') + k }))); } }
+  return { ln, pt };
+}
 function drwRender(sp, s0, n, X, Y) {
-  const at = d => sp.x.indexOf(d), end = s0 + n - 1; let g = '';
-  const ray = (i1, v1, m, col, w, dash, lab) => { const a = Math.max(i1, s0); if (a > end) return '';
-    const y1 = v1 + m * (a - i1), y2 = v1 + m * (end - i1);
-    return `<line x1="${X(a - s0).toFixed(1)}" y1="${Y(y1).toFixed(1)}" x2="${X(end - s0).toFixed(1)}" y2="${Y(y2).toFixed(1)}" stroke="${col}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`
-      + (lab ? `<text x="${X(end - s0) - 2}" y="${Y(y2) - 3}" font-size="9" text-anchor="end" fill="${col}">${lab}</text>` : ''); };
-  drwGet(sp.draw).forEach(o => {
-    const i1 = at(o.a[0]), i2 = at(o.b[0]); if (i1 < 0 || i2 < 0 || i1 === i2) return;
-    const [ia, va, ib, vb] = i1 < i2 ? [i1, o.a[1], i2, o.b[1]] : [i2, o.b[1], i1, o.a[1]], m = (vb - va) / (ib - ia);
-    g += ray(ia, va, m, '#d97706', 2, '', o.t === 'ch' ? '기준' : '');
-    if (o.t === 'ch' && o.c) { const ic = at(o.c[0]); if (ic < 0) return; const off = o.c[1] - (va + m * (ic - ia));
-      const ks = o.fib ? FIB : Array.from({ length: o.n || 2 }, (_, j) => j + 1);
-      ks.forEach(k => [1, -1].forEach(sg => { g += ray(ia, va + sg * k * off, m, '#d97706', 1.2, '5 4', (sg > 0 ? '+' : '−') + k); })); }
-  });
-  if (DRW.id === sp.id) DRW.pts.forEach(p => { const i = at(p[0]); if (i >= s0 && i <= end) g += `<circle cx="${X(i - s0)}" cy="${Y(p[1])}" r="4" fill="none" stroke="#d97706" stroke-width="2"/>`; });
+  const end = s0 + n - 1; let g = '';
+  const ray = (l, col, w) => { const a = Math.max(l.i, s0); if (a > end) return '';
+    const y1 = l.v + l.m * (a - l.i), y2 = l.v + l.m * (end - l.i);
+    return `<line x1="${X(a - s0).toFixed(1)}" y1="${Y(y1).toFixed(1)}" x2="${X(end - s0).toFixed(1)}" y2="${Y(y2).toFixed(1)}" stroke="${col}" stroke-width="${w}" ${l.dash ? `stroke-dasharray="${l.dash}"` : ''} stroke-linecap="round"/>`
+      + (l.lab ? `<text x="${X(end - s0) - 2}" y="${Y(y2) - 3}" font-size="9" text-anchor="end" fill="${col}">${l.lab}</text>` : ''); };
+  drwGet(sp.draw).forEach(o => { const G = drwGeom(sp, o); if (!G) return;
+    const col = o.col || DRW_COL[0], on = DRW.sel && DRW.sel.z === sp.id && DRW.sel.id === o.id;
+    G.ln.forEach(l => { g += ray(l, col, on ? l.w + 1.6 : l.w); });
+    if (on) G.pt.forEach(([, i, v]) => { if (i >= s0 && i <= end) g += `<circle cx="${X(i - s0).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="6.5" fill="var(--surface)" stroke="${col}" stroke-width="2.5"/>`; }); });
+  if (DRW.id === sp.id) DRW.pts.forEach(p => { const i = sp.x.indexOf(p[0]); if (i >= s0 && i <= end) g += `<circle cx="${X(i - s0)}" cy="${Y(p[1])}" r="4" fill="none" stroke="#d97706" stroke-width="2"/>`; });
   return g;
 }
 function drwTools(z) {
-  const b = (on, js, t, ti) => `<button class="${on ? 'on' : ''}" onclick="${js}" ${ti ? `title="${ti}"` : ''}>${t}</button>`;
-  return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px"><div class="seg">${b(DRW.mode === 'line' && DRW.id === z, `drwMode('${z}','line')`, '✏ 추세선', '두 점을 누르면 연장선')}${b(DRW.mode === 'ch' && DRW.id === z, `drwMode('${z}','ch')`, '⫽ 빗각 채널', '기준선 두 점 + 폭을 정할 셋째 점')}${b(false, `drwUndo('${z}')`, '↶ 되돌리기')}${b(false, `drwClear('${z}')`, '🗑 지우기')}</div>
-    <div class="seg">${b(!DRW_OPT.fib, `drwOpt('${z}',{fib:false})`, '등간격')}${b(DRW_OPT.fib, `drwOpt('${z}',{fib:true})`, '피보나치', FIB.join(' · '))}${DRW_OPT.fib ? '' : b(false, `drwOpt('${z}',{n:Math.max(1,DRW_OPT.n-1)})`, '－') + `<button disabled>±${DRW_OPT.n}</button>` + b(false, `drwOpt('${z}',{n:Math.min(5,DRW_OPT.n+1)})`, '＋')}</div></div>
-    <p class="mut" id="drw-msg-${z}" style="margin:0 0 4px">${drwMsg()}</p>`;
+  const b = (on, js, t, ti, dis) => `<button class="${on ? 'on' : ''}" onclick="${js}" ${ti ? `title="${ti}"` : ''} ${dis ? 'disabled style="opacity:.45"' : ''}>${t}</button>`;
+  const s = drwSel(z), cf = s && s.t === 'ch' ? { fib: !!s.fib, n: s.n || 2 } : DRW_OPT;
+  return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px">
+    <div class="seg">${b(DRW.mode === 'line' && DRW.id === z, `drwMode('${z}','line')`, '✏ 추세선', '두 점을 누르면 연장선')}${b(DRW.mode === 'ch' && DRW.id === z, `drwMode('${z}','ch')`, '⫽ 빗각 채널', '기준선 두 점 + 폭을 정할 셋째 점')}</div>
+    <div class="seg">${b(false, `drwUndo('${z}')`, '↶ 되돌리기', '마지막에 그린 것(또는 찍던 점) 취소')}${b(false, `drwDel('${z}')`, '✂ 선택 삭제', '선을 눌러 고른 뒤 삭제(PC는 Delete 키)', !s)}${b(false, `drwClear('${z}')`, '🗑 모두 지우기')}</div>
+    <div class="seg">${b(DRW_OPT.mag, `drwOpt('${z}',{mag:${!DRW_OPT.mag}})`, '🧲 자석', '점을 찍거나 끝점을 옮길 때 가까운 종가·시가·고가·저가에 붙임(12px 안)')}</div>
+    <div class="seg">${b(!cf.fib, `drwOpt('${z}',{fib:false})`, '등간격')}${b(cf.fib, `drwOpt('${z}',{fib:true})`, '피보나치', FIB.join(' · '))}${cf.fib ? '' : b(false, `drwOpt('${z}',{fib:false,n:${Math.max(1, cf.n - 1)}})`, '－') + `<button disabled>±${cf.n}</button>` + b(false, `drwOpt('${z}',{fib:false,n:${Math.min(5, cf.n + 1)}})`, '＋')}</div>
+    ${s ? `<div class="seg">${DRW_COL.map(c => b((s.col || DRW_COL[0]) === c, `drwColor('${z}','${c}')`, `<i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${c};vertical-align:-2px"></i>`, '선 색')).join('')}</div>` : ''}</div>
+    <p class="mut" id="drw-msg-${z}" style="margin:0 0 4px">${drwMsg(z)}</p>`;
 }
-function drwMsg() { if (!DRW.mode) return '✏ 추세선 또는 ⫽ 빗각 채널을 누른 뒤 차트를 누르세요. 저장은 이 브라우저에만 됩니다.';
-  const k = DRW.pts.length; return DRW.mode === 'line' ? ['첫 점을 누르세요', '둘째 점을 누르세요'][k] : ['기준선 첫 점(예: 고점)을 누르세요', '기준선 둘째 점을 누르세요', '채널 폭을 정할 셋째 점(반대편 저점·고점)을 누르세요'][k]; }
-function drwSync(z) { const el = $('drw-' + z); if (el) el.innerHTML = drwTools(z); chRedraw(z, false); }
-function drwMode(z, m) { if (DRW.mode === m && DRW.id === z) drwReset(); else { DRW.mode = m; DRW.id = z; DRW.pts = []; } drwSync(z); }
-function drwUndo(z) { const k = CH[z].draw, a = drwGet(k); if (DRW.pts.length) DRW.pts.pop(); else { a.pop(); drwPut(k, a); } drwSync(z); }
-function drwClear(z) { if (!confirm('이 차트의 추세선·채널을 모두 지울까요?')) return; drwPut(CH[z].draw, []); DRW.pts = []; drwSync(z); }
+function drwMsg(z) {
+  if (DRW.mode && DRW.id === z) { const k = DRW.pts.length; return DRW.mode === 'line' ? ['첫 점을 누르세요', '둘째 점을 누르세요'][k] : ['기준선 첫 점(예: 고점)을 누르세요', '기준선 둘째 점을 누르세요', '채널 폭을 정할 셋째 점(반대편 저점·고점)을 누르세요'][k]; }
+  const s = drwSel(z);
+  if (s) return `<b>${s.t === 'ch' ? '채널' : '추세선'} 선택됨</b> — 몸통을 끌면 통째로, 동그라미를 끌면 그 점만 움직입니다. ✂ 선택 삭제(PC: Delete), 빈 곳을 누르거나 Esc로 해제.${s.t === 'ch' ? ' 등간격·피보나치·± 버튼은 이 채널에 적용됩니다.' : ''}`;
+  return '✏ 추세선 또는 ⫽ 빗각 채널을 누른 뒤 차트를 누르세요. 그린 선을 누르면 선택돼 옮기거나 하나만 지울 수 있습니다. 저장은 이 브라우저에만 됩니다.';
+}
+function drwSync(z) { const el = $('drw-' + z); if (el) el.innerHTML = drwTools(z); chRedraw(z, false);
+  const c = document.querySelector(`.ch[data-ch="${z}"]`); if (c) c.style.touchAction = (DRW.sel && DRW.sel.z === z) || (DRW.mode && DRW.id === z) ? 'none' : ''; }
+function drwMode(z, m) { if (DRW.mode === m && DRW.id === z) drwReset(); else { drwReset(); DRW.mode = m; DRW.id = z; } drwSync(z); }
+function drwUndo(z) { const k = CH[z].draw, a = drwGet(k); if (DRW.pts.length) DRW.pts.pop(); else { const o = a.pop(); drwPut(k, a); if (o && DRW.sel && DRW.sel.id === o.id) DRW.sel = null; } drwSync(z); }
+function drwDel(z) { const s = drwSel(z); if (!s) return; const k = CH[z].draw; drwPut(k, drwGet(k).filter(o => o.id !== s.id)); DRW.sel = null; drwSync(z); }
+function drwClear(z) { if (!confirm('이 차트의 추세선·채널을 모두 지울까요?')) return; drwPut(CH[z].draw, []); DRW.pts = []; DRW.sel = null; drwSync(z); }
+function drwColor(z, col) { const k = CH[z].draw, a = drwGet(k), s = DRW.sel && a.find(o => o.id === DRW.sel.id); if (s) { s.col = col; drwPut(k, a); } drwSync(z); }
 function drwOpt(z, o) { Object.assign(DRW_OPT, o); try { localStorage.setItem('mlab:drawopt', JSON.stringify(DRW_OPT)); } catch (e) { }
-  const k = CH[z].draw, a = drwGet(k), last = [...a].reverse().find(x => x.t === 'ch'); if (last) { last.fib = DRW_OPT.fib; last.n = DRW_OPT.n; drwPut(k, a); } drwSync(z); }
-function drwPoint(c, e) {   // 누른 자리 → (날짜, 값). 선 가까이(12px)면 그날 값에 붙임(자석)
-  const sp = CH[c.dataset.ch], svg = c.querySelector('svg'); if (!svg) return null;
-  const r = svg.getBoundingClientRect(), W = +svg.dataset.w, H = +svg.dataset.h, Lm = +svg.dataset.l, Rm = +svg.dataset.r, T = +svg.dataset.t, B = +svg.dataset.b, lo = +svg.dataset.lo, hi = +svg.dataset.hi;
-  const { n, end } = sp.view, s0 = end - n, sx = (e.clientX - r.left) / r.width * W, sy = (e.clientY - r.top) / r.height * H;
-  const i = s0 + Math.max(0, Math.min(n - 1, Math.round((sx - Lm) / (W - Lm - Rm) * (n - 1)))), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-  let v = hi - (sy - T) / (H - T - B) * (hi - lo); const tol = 12 * W / r.width;
-  sp.series.forEach(s => { const y = s.v[i]; if (y != null && Math.abs(Y(y) - sy) < tol) v = y; });
-  return [sp.x[i], +v.toPrecision(8)];
+  if ('fib' in o || 'n' in o) {   // 선택된 채널이 있으면 그 채널, 없으면 마지막 채널에 적용
+    const k = CH[z].draw, a = drwGet(k), s = DRW.sel && DRW.sel.z === z ? a.find(x => x.id === DRW.sel.id && x.t === 'ch') : null, t = s || [...a].reverse().find(x => x.t === 'ch');
+    if (t) { t.fib = DRW_OPT.fib; t.n = DRW_OPT.n; drwPut(k, a); } }
+  drwSync(z); }
+function drwPos(c, e, snap) {   // 누른 자리 → { i: 몇 번째 날, fi: 소수 위치, v: 값, sx·sy: 그림 좌표, k: 화면 1px = 그림 몇 단위, X·Y: 위치·값 → 그림 좌표 }
+  const sp = CH[c.dataset.ch], svg = c.querySelector('svg'); if (!sp || !svg) return null;
+  const r = svg.getBoundingClientRect(), d = svg.dataset, W = +d.w, H = +d.h, Lm = +d.l, Rm = +d.r, T = +d.t, B = +d.b, lo = +d.lo, hi = +d.hi;
+  const { n, end } = sp.view, s0 = end - n, pw = W - Lm - Rm, ph = H - T - B, k = W / r.width;
+  const sx = (e.clientX - r.left) * k, sy = (e.clientY - r.top) / r.height * H, fi = n === 1 ? 0 : (sx - Lm) / pw * (n - 1);
+  const i = s0 + Math.max(0, Math.min(n - 1, Math.round(fi))), Y = v => T + (hi - v) / (hi - lo) * ph, X = j => Lm + (n === 1 ? pw / 2 : (j - s0) / (n - 1) * pw);
+  let v = hi - (sy - T) / ph * (hi - lo);
+  if (snap && DRW_OPT.mag) { let best = 12 * k; sp.series.map(s => s.v[i]).concat(sp.ohlc && sp.ohlc[i] ? sp.ohlc[i] : []).forEach(y => { if (y != null && Math.abs(Y(y) - sy) < best) { best = Math.abs(Y(y) - sy); v = y; } }); }
+  return { i, fi: s0 + fi, v, sx, sy, k, s0, n, X, Y };
 }
+function drwPoint(c, e) { const p = drwPos(c, e, true); return p ? [CH[c.dataset.ch].x[p.i], +p.v.toPrecision(8)] : null; }
+const segDist = (px, py, x1, y1, x2, y2) => { const dx = x2 - x1, dy = y2 - y1, q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / q)) : 0; return Math.hypot(px - x1 - t * dx, py - y1 - t * dy); };
+function drwHit(c, e) {   // 누른 자리 가까이 있는 선 → { o, part }. 끝점 동그라미는 선택된 선만, 끝점이 몸통보다 우선
+  const z = c.dataset.ch, sp = CH[z]; if (!sp || !sp.draw) return null; const p = drwPos(c, e, false); if (!p) return null;
+  const tol = (e.pointerType === 'mouse' ? 8 : 16) * p.k, end = p.s0 + p.n - 1; let best = null;
+  const near = (d, o, part) => { const rk = part === 'body' ? 1 : 0; if (d <= tol && (!best || rk < best.rk || (rk === best.rk && d < best.d))) best = { d, rk, o, part }; };
+  drwGet(sp.draw).forEach(o => { const G = drwGeom(sp, o); if (!G) return;
+    if (DRW.sel && DRW.sel.z === z && DRW.sel.id === o.id) G.pt.forEach(([part, i, v]) => { if (i >= p.s0 && i <= end) near(Math.hypot(p.X(i) - p.sx, p.Y(v) - p.sy), o, part); });
+    G.ln.forEach(l => { const a = Math.max(l.i, p.s0); if (a <= end) near(segDist(p.sx, p.sy, p.X(a), p.Y(l.v + l.m * (a - l.i)), p.X(end), p.Y(l.v + l.m * (end - l.i))), o, 'body'); }); });
+  return best;
+}
+function drwGrab(c, e) {   // 선 위를 누르면 선택하고 끌 준비(차트 좌우 이동보다 먼저). 선이 아니면 false
+  const z = c.dataset.ch; if (!$('drw-' + z)) return false; const h = drwHit(c, e); if (!h) return false;
+  const p = drwPos(c, e, false); DRW.sel = { z, id: h.o.id };
+  DMOVE = { c, z, id: h.o.id, part: h.part, fi0: p.fi, v0: p.v, o0: JSON.parse(JSON.stringify(h.o)), x0: e.clientX, y0: e.clientY, moved: false };
+  try { c.setPointerCapture(e.pointerId); } catch (x) { }
+  drwSync(z); return true;
+}
+document.addEventListener('pointermove', e => {
+  const D = DMOVE; if (!D) return; if (!D.moved && Math.hypot(e.clientX - D.x0, e.clientY - D.y0) < 4) return;
+  D.moved = true; e.preventDefault(); const sp = CH[D.z], p = drwPos(D.c, e, D.part !== 'body'); if (!p) return;
+  const k = sp.draw, a = drwGet(k), o = a.find(q => q.id === D.id); if (!o) return; const N = sp.x.length;
+  if (D.part === 'body') {   // 통째 이동: 가로는 거래일 칸 단위, 세로는 값 차이만큼. 어느 점도 자료 밖으로 나가지 않게
+    const ks = ['a', 'b', 'c'].filter(q => D.o0[q]), js = ks.map(q => sp.x.indexOf(D.o0[q][0])), dv = p.v - D.v0;
+    const di = Math.max(-Math.min(...js), Math.min(N - 1 - Math.max(...js), Math.round(p.fi - D.fi0)));
+    ks.forEach((q, j) => { o[q] = [sp.x[js[j] + di], +(D.o0[q][1] + dv).toPrecision(8)]; });
+  } else {   // 끝점만 이동(자석 적용). 기준선 두 점이 같은 날이 되면 그 칸은 건너뜀
+    const np = [sp.x[p.i], +p.v.toPrecision(8)], other = D.part === 'a' ? o.b : D.part === 'b' ? o.a : null; if (other && other[0] === np[0]) return; o[D.part] = np; }
+  drwPut(k, a); chRedraw(D.z, false);
+}, { passive: false });
+document.addEventListener('pointerup', () => { if (DMOVE) { const z = DMOVE.z; DMOVE = null; drwSync(z); } });
+document.addEventListener('pointercancel', () => { if (DMOVE) { const z = DMOVE.z; DMOVE = null; drwSync(z); } });
+document.addEventListener('keydown', e => {   // Delete·Backspace = 선택한 선 지우기
+  if ((e.key === 'Delete' || e.key === 'Backspace') && DRW.sel && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || '') && $('drw-' + DRW.sel.z)) { e.preventDefault(); drwDel(DRW.sel.z); } });
 document.addEventListener('pointerup', e => {
   if (!DRW.mode) return; const c = e.target.closest && e.target.closest('.ch'); if (!c || c.dataset.ch !== DRW.id) return;
   const p = drwPoint(c, e); if (!p) return; DRW.pts.push(p); const z = DRW.id, k = CH[z].draw;
   const need = DRW.mode === 'line' ? 2 : 3;
   if (DRW.pts.length >= need) { const [a, b, cc] = DRW.pts, arr = drwGet(k);
     if (a[0] === b[0]) { DRW.pts = [a]; const m = $('drw-msg-' + z); if (m) m.textContent = '두 점이 같은 날입니다. 다른 날을 누르세요.'; return; }
-    arr.push(DRW.mode === 'line' ? { t: 'line', a, b } : { t: 'ch', a, b, c: cc, fib: DRW_OPT.fib, n: DRW_OPT.n }); drwPut(k, arr); DRW.mode = null; DRW.pts = []; }
+    const o = DRW.mode === 'line' ? { id: drwNewId(), t: 'line', a, b } : { id: drwNewId(), t: 'ch', a, b, c: cc, fib: DRW_OPT.fib, n: DRW_OPT.n };
+    arr.push(o); drwPut(k, arr); DRW.mode = null; DRW.pts = []; DRW.sel = { z, id: o.id }; }   // 다 그리면 바로 선택 상태 → 곧바로 옮기거나 지울 수 있음
   drwSync(z);
 });
 function zoomChart(id, n) {
@@ -332,11 +428,12 @@ function zoomChart(id, n) {
   const z = 'z' + (++chSeq);
   const bs = { ...sp, ...(sp.big || {}) }; if (sp.big && sp.big.ma) bs._ma = sp.big.ma.map(p => ({ p, v: movingAvg(bs.series[0].v, p) }));
   drwReset();
-  CH[z] = { ...bs, group: null, zoom: false, mini: false, pan: true, W: innerWidth < 760 ? 420 : 900, H: innerWidth < 760 ? 300 : 400, view: { n: Math.min(n, sp.x.length), end: sp.x.length } };
+  CH[z] = { ...bs, group: null, zoom: false, mini: false, pan: true, W: innerWidth < 760 ? 420 : 900, H: innerWidth < 760 ? 300 : 400, view: { n: Math.min(n, sp.x.length), end: sp.x.length },
+    candle: bs.ohlc ? candlePref() : false, showVol: !!bs.vol };
   CH[z].id = z; const tools = CH[z].draw ? `<div id="drw-${z}">${drwTools(z)}</div>` : '';
   openModal(`<h2>${esc(sp.title || '차트')}</h2>${sp.legend || ''}<div class="seg" style="margin:4px 0 8px">${opts.map(([k, l]) => `<button data-rg="${z}" data-n="${Math.min(k, sp.x.length)}" class="${Math.min(k, sp.x.length) === Math.min(n, sp.x.length) ? 'on' : ''}" onclick="chRange('${z}',${Math.min(k, sp.x.length)})">${l}</button>`).join('')}</div>
     ${tools}${chartBox(z)}
-    ${sp.note ? `<p class="mut">${sp.note}</p>` : ''}${sp.zoomExtra ? sp.zoomExtra() : ''}<p class="mut">끌어서 좌우로 이동, ＋/－로 기간 확대·축소, ↕＋/↕－ 또는 왼쪽 숫자 칸을 위아래로 끌기(휠)로 세로 확대·축소, ↕자동·숫자 칸 두 번 누르기로 원래대로. 마우스를 올리면 그날 값. 뒤로가기(←)나 ✕로 닫습니다.</p>`, true);
+    ${sp.note ? `<p class="mut">${sp.note}</p>` : ''}${sp.zoomExtra ? sp.zoomExtra() : ''}<p class="mut">${sp.ohlc ? '봉/선 버튼으로 캔들과 종가 선을 바꿉니다(봉: 빨강 양봉·파랑 음봉). ' : ''}끌어서 좌우로 이동, ＋/－로 기간 확대·축소, ↕＋/↕－ 또는 왼쪽 숫자 칸을 위아래로 끌기(휠)로 세로 확대·축소, ↕자동·숫자 칸 두 번 누르기로 원래대로. 마우스를 올리면 그날 값. 뒤로가기(←)나 ✕로 닫습니다.</p>`, true);
 }
 const legend = items => `<div class="legend">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
 
@@ -354,7 +451,8 @@ window.addEventListener('popstate', () => {
   if (MSTACK.length && $('modal').style.display === 'block') { $('tip').style.display = 'none'; drwReset(); $('mbody').innerHTML = MSTACK.pop();
     document.querySelectorAll('#mbody .ch').forEach(c => chRedraw(c.dataset.ch, false)); return; }
   if (!(history.state && history.state.m)) hideModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('modal').style.display === 'block') closeModal(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || $('modal').style.display !== 'block') return;
+  const z = DRW.sel ? DRW.sel.z : DRW.mode ? DRW.id : null; if (z && $('drw-' + z)) { drwReset(); drwSync(z); return; } closeModal(); });
 
 /* ───────── 시계열 계산 ───────── */
 function upto(rows) { return rows.filter(r => r[0] <= cur); }
@@ -376,6 +474,7 @@ function seriesFor(S) {
   const PL = S.perLong || {}; o.perLong = { dates: [], 코스피: [], 코스닥: [], n코스피: [], n코스닥: [], method: PL.method, updated: PL.updated };
   L(PL.dates).forEach((d, i) => { if (d <= cur) ['dates', '코스피', '코스닥', 'n코스피', 'n코스닥'].forEach(k => o.perLong[k].push(k === 'dates' ? d : (L(PL[k])[i] ?? null))); });
   o.nh = S.nh || {}; o.nl = S.nl || {};
+  o.hl = {}; ['코스피', '코스닥'].forEach(m => { o.hl[m] = Object.fromEntries(upto(L((S.index_hl || {})[m])).map(r => [r[0], r])); });   // 날짜 → [날짜, 시가, 고가, 저가]
   return o;
 }
 
@@ -405,7 +504,7 @@ function etfMini(k, r) {   // 표 안 작은 차트(최근 21거래일). 누르�
   const w = r.slice(-21), up = w[w.length - 1][4] >= w[0][4];
   return `<div style="width:120px;display:inline-block;cursor:zoom-in" title="누르면 크게">${chart({ type: 'line', mini: true, miniH: 30, range: 21,
     title: `${GLOBAL_NM[k]} 대용 ${k} 종가 (미국 거래일)`, x: r.map(x => x[0]), series: [{ name: k, color: up ? 'var(--up)' : 'var(--dn)', v: r.map(x => x[4]) }],
-    fmt: v => '$' + v.toFixed(2), extra: i => `<br>시가 $${r[i][1]} · 고가 $${r[i][2]} · 저가 $${r[i][3]}`, big: { ma: [20, 60], draw: 'etf:' + k },
+    fmt: v => '$' + v.toFixed(2), ohlc: r.map(x => ohlcRow(x[1], x[2], x[3], x[4])), big: { ma: [20, 60], draw: 'etf:' + k },
     note: '키움 REST 미국주식 일봉(usa06012). 한국 시각 다음 날 아침에 확정되는 미국 정규장 종가입니다.' }, 120)}</div>`;
 }
 function rangeBlock(S) {
@@ -416,7 +515,15 @@ function rangeBlock(S) {
     const f = v => v ? v.toFixed(2) + (pc ? ` ${pctn((v / pc - 1) * 100)}` : '') : '-';
     return [m, f(h[1]), f(h[2]), f(h[3]), pc ? pc.toFixed(2) : '-'];
   }).filter(Boolean);
-  return rows.length ? '<h3>지수 당일 범위 <small class="mut">옆 % 는 전일 종가 대비</small></h3>' + tbl(['지수', '시가', '고가', '저가', '전일 종가'], rows) : '';
+  return rows.length ? '<h3>지수 당일 범위 <small class="mut">옆 % 는 전일 종가 대비</small></h3>' + tbl(['지수', '시가', '고가', '저가', '전일 종가'], rows)
+    + `<div class="seg" style="margin:6px 0 4px">${['코스피', '코스닥'].map(m => `<button onclick="idxChart('${m}')">🕯 ${m} 일봉 차트</button>`).join('')}</div>` : '';
+}
+function idxChart(m) {   // 코스피·코스닥 일봉(시가·고가·저가·종가 + 거래대금) 크게 보기. 추세선 저장 키는 대차 블록 코스피 차트와 같음(idx:코스피)
+  const IX = upto(L(((SER || {}).index || {})[m])), HL = Object.fromEntries(L(((SER || {}).index_hl || {})[m]).map(r => [r[0], r])); if (IX.length < 2) return;
+  const sp = { type: 'line', title: `${m} 일봉`, x: IX.map(r => r[0]), series: [{ name: m, color: COL[m], v: IX.map(r => r[1]) }], fmt: v => v.toFixed(2), ma: [5, 20, 60], range: 120, draw: 'idx:' + m,
+    ohlc: IX.map(r => HL[r[0]] ? ohlcRow(HL[r[0]][1], HL[r[0]][2], HL[r[0]][3], r[1]) : null), vol: IX.map(r => r[2] || null), volName: '거래대금',
+    note: '지수 일봉: 종가·거래대금(index)과 시가·고가·저가(index_hl), 최근 약 300거래일. 추세선은 대차 블록의 코스피 차트와 함께 저장됩니다.' };
+  chart(sp); zoomChart(sp.id);
 }
 function globalBlock(S) {
   const G = S.global || {};
@@ -674,7 +781,9 @@ function lendingBlock(ind, O) {
   const rng = Math.min(120, dates.length), base = { x: dates, zoom: true, pan: true, range: rng, group: 'lend' };
   const ch1 = chart({ ...base, type: 'line', title: '대차거래 잔고(주수)', series: [{ name: '잔고 주수', color: 'var(--s1)', v: sh.map(v => v / 1e8) }], fmt: v => v.toFixed(2) + '억주', ma: [20],
     extra: j => `<br>잔고 금액 ${won0(LD[j][2])} · 당일 증감 ${LD[j][3] >= 0 ? '+' : ''}${(LD[j][3] / 1e4).toFixed(0)}만주`, note: '키움 ka10068 대차거래추이(시장 전체). 공표가 하루 늦어 오늘 값은 다음 날 반영됩니다.' }, CW(), 150);
-  const ch2 = chart({ ...base, type: 'line', title: '코스피 종가', series: [{ name: '코스피', color: COL['코스피'], v: kos }], fmt: v => v.toFixed(2), draw: 'idx:코스피' }, CW(), 150);
+  const kam = Object.fromEntries(O.idx['코스피'].map(r => [r[0], r[2]])), khl = O.hl['코스피'] || {};
+  const ch2 = chart({ ...base, type: 'line', title: '코스피 종가', series: [{ name: '코스피', color: COL['코스피'], v: kos }], fmt: v => v.toFixed(2), draw: 'idx:코스피',
+    ohlc: dates.map((d, j) => khl[d] && kos[j] ? ohlcRow(khl[d][1], khl[d][2], khl[d][3], kos[j]) : null), vol: dates.map(d => kam[d] || null), volName: '거래대금' }, CW(), 150);
   const ch3 = chart({ ...base, type: 'line', title: '외국인 누적 순매수(코스피+코스닥)', series: [{ name: '외국인 누적', color: 'var(--s2)', v: fcum }], fmt: eok, extra: j => fday[j] != null ? `<br>그날 ${eok(fday[j])}` : '' }, CW(), 150);
   return `<h3>대차거래 잔고 · 같이 보는 변수 <small class="mut">(${esc(l.date || dates[i])} 기준)</small></h3>
     <div class="tiles" style="margin-bottom:10px">
@@ -990,7 +1099,8 @@ function priceChart(info) {
   const p = L(info.prices); if (p.length < 2) return '<p class="mut">주가 자료 없음 — 위의 네이버 차트 버튼으로 확인하세요.</p>';
   const byDate = {}; L(info.appear).forEach(a => (byDate[a.date] = byDate[a.date] || []).push(a));
   return chart({ type: 'line', title: `${info.name} 종가(수정주가)`, x: p.map(r => r[0]), series: [{ name: '종가', color: 'var(--s1)', v: p.map(r => r[1]) }], draw: info.code ? 'stk:' + info.code : null,
-    fmt: v => Math.round(v).toLocaleString(), pan: true, range: Math.min(250, p.length), ma: [20, 60], marks: i => byDate[p[i][0]] ? (String(byDate[p[i][0]][0].price).startsWith('-') ? 'var(--dn)' : 'var(--up)') : null, extra: i => (p[i][2] ? `<br>거래대금 ${won0(p[i][2])}` : '') + (byDate[p[i][0]] ? '<br>' + byDate[p[i][0]].map(z => `★ ${esc(z.label)} ${esc(z.price)}`).join('<br>') : '') }, CW(), 220)
+    ohlc: p.map(r => r.length >= 6 ? ohlcRow(r[5], r[3], r[4], r[1]) : null), vol: p.map(r => r[2] || null), volName: '거래대금',
+    fmt: v => Math.round(v).toLocaleString(), pan: true, range: Math.min(250, p.length), ma: [20, 60], marks: i => byDate[p[i][0]] ? (String(byDate[p[i][0]][0].price).startsWith('-') ? 'var(--dn)' : 'var(--up)') : null, extra: i => (byDate[p[i][0]] ? '<br>' + byDate[p[i][0]].map(z => `★ ${esc(z.label)} ${esc(z.price)}`).join('<br>') : '') }, CW(), 220)
     + `<p class="mut">점 = 이 사이트 목록에 등장한 날(빨강 상승·파랑 하락). 마우스를 올리면 그날 종가·거래대금·등장 목록.</p>`;
 }
 function heatRow(code) { const r = HEAT && HEAT.rows.find(x => x[0] === code); if (!r) return null; const ci = k => { const i = L(HEAT.cols).indexOf(k); return i >= 0 ? r[i] : null; };
