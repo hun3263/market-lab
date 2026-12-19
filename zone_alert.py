@@ -31,7 +31,7 @@ def notify(title, body):
         try:
             urllib.request.urlopen(req, timeout=10)
         except Exception as e:
-            print(f"[경고] 알림 전송 실패: {e}", file=sys.stderr)
+            print(f"[경고] 알림 전송 실패: {type(e).__name__}", file=sys.stderr)
 
 
 def main(data="data"):
@@ -57,7 +57,7 @@ def main(data="data"):
         try:
             px = abs(float(str(src._call("/api/dostk/stkinfo", "ka10001", {"stk_cd": r["code"]})[0]["cur_prc"]).replace(",", "").replace("+", "")))
         except Exception as e:
-            print(f"[건너뜀] {r['name']}: {e}", file=sys.stderr)
+            print(f"[건너뜀] {r['name']}: {type(e).__name__}", file=sys.stderr)
             continue
         z = r["zone"]
         for n, line in sorted(((int(k), v) for k, v in z["lines"].items()), reverse=True):   # 깊은 선부터
@@ -78,4 +78,9 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as e:
-        print(f"[경고] 타점 알림 실패: {e}", file=sys.stderr)
+        print(f"[경고] 타점 알림 실패: {type(e).__name__}", file=sys.stderr)
+    try:                                  # 관심종목 목표가 알림(요청 4-1) — 최신일 후보가 없는 날에도 따로 돈다
+        import target_alert
+        target_alert.main()
+    except Exception as e:
+        print(f"[경고] 목표가 알림 실패: {type(e).__name__}", file=sys.stderr)
