@@ -1058,11 +1058,11 @@ async function render() {
     h += sec('이 날짜의 시황 파일을 불러오지 못했습니다', '<p class="mut">잠시 후 새로고침하거나 다른 날짜를 눌러 보세요.</p>');
   }
   if (NEWS) h += newsTeaser(NEWS);
-  h += `<section><h2>💬 생각 · 피드백 메모 <small>(이 브라우저에만 저장됨)</small></h2>
+  h += `<section><h2>💬 생각 · 피드백 메모 <small>(이 브라우저에 저장 · 📮 체크하면 Claude에게도 전달)</small></h2>
     <select id="tag"><option>시장생각</option><option>종목체크</option><option>피드백</option><option>질문</option></select>
     <textarea id="txt" placeholder="오늘 시황을 보고 든 생각, 내일 대응 계획..."></textarea>
-    <button onclick="addMemo()">등록</button> <button id="sendbtn" onclick="sendMemo()">📮 Claude에게 보내기</button>
-    <p class="mut" style="margin:4px 0 0;font-size:12px">📮 보내기: 이 브라우저에 저장하면서 Private 메모 저장소(${esc((MEMO.gh && MEMO.gh.repo) || 'hun3263/market-lab-memo')})에 Issue로도 올립니다. 매일 19:40 Claude가 읽고 답변합니다. 🔒 잠금을 풀어 둔 상태에서만 보낼 수 있습니다.</p>
+    <label style="font-size:13px;margin-right:8px;white-space:nowrap"><input type="checkbox" id="autosend" ${autoSendOn() ? 'checked' : ''} onchange="setAutoSend(this.checked)"> 📮 Claude에게도 보내기</label><button onclick="addMemo()">등록</button>
+    <p class="mut" id="memonote" style="margin:4px 0 0;font-size:12px">${memoNote.day === cur && memoNote.text ? esc(memoNote.text) : `📮 체크한 채 등록하면 이 브라우저에 저장하면서 Private 메모 저장소(${esc((MEMO.gh && MEMO.gh.repo) || 'hun3263/market-lab-memo')})에 Issue로도 올립니다. 매일 19:40 Claude가 읽고 답변합니다. 🔒 잠금을 풀어 둔 상태에서만 보내집니다.`}</p>
     <div>${load('memo_' + cur).map((m, i) => `<div class="memo"><b>[${esc(m.tag)}]</b> ${esc(m.time)}${m.issue ? ` · <a href="${esc(m.url || '')}" target="_blank" rel="noopener">📮 #${esc(m.issue)} 보냄</a>` : ` <a href="#${cur}" onclick="sendMemo(${i});return false">📮 보내기</a>`} <a href="#${cur}" onclick="delMemo(${i})">삭제</a>\n${esc(m.text)}</div>`).join('')}</div></section>`;
   $('view').innerHTML = h;
   if ($('heat')) drawHeat();
@@ -1689,39 +1689,48 @@ function addJump() {
 }
 new MutationObserver(() => setTimeout(addJump, 0)).observe(document.getElementById('view'), { childList: true });
 function pick(k) { sel = k; render(); }
-function addMemo() {
+/* 📮 Claude에게도 보내기 체크 상태(기본 켜짐) — 이 브라우저에 기억 */
+const autoSendOn = () => { try { return localStorage.getItem(NS + 'opt_autosend') !== '0'; } catch (e) { return true; } };
+function setAutoSend(on) { try { localStorage.setItem(NS + 'opt_autosend', on ? '1' : '0'); } catch (e) { } }
+let memoNote = { day: null, text: '' };   // 메모 칸 아래 안내 한 줄(보내는 중·보냄·실패·잠김)
+const memoReady = () => !!(MEMO.data && MEMO.gh && MEMO.gh.token);
+function addMemo() {   // 항상 이 브라우저에 먼저 저장 → 📮 체크돼 있고 잠금이 풀려 있으면 Issue 로도 보냄
   const t = $('txt').value.trim(); if (!t) return;
+  const send = !!($('autosend') && $('autosend').checked);
   const a = load('memo_' + cur);
   a.unshift({ tag: $('tag').value, text: t, time: new Date().toLocaleString('ko-KR') });
-  save('memo_' + cur, a); render();
+  save('memo_' + cur, a);
+  memoNote = { day: cur, text: send && !memoReady() ? '🔒 잠겨 있어 이 브라우저에만 저장했습니다. 잠금을 푼 뒤 메모 옆 📮 보내기를 누르면 Claude에게 갑니다.' : '' };
+  render();
+  if (send && memoReady()) sendMemo(0);
 }
 function delMemo(i) { const a = load('memo_' + cur); a.splice(i, 1); save('memo_' + cur, a); setTimeout(render, 0); }
 /* 📮 Claude에게 보내기: 시황 메모를 Private 메모 저장소(📝 메모 탭의 동기화 설정과 같은 저장소·토큰)의 Issue 로 올림.
    예약 작업(매일 19:40 KST)이 열린 Issue 를 읽고 Claude 문서에 답변을 올림. 저장소가 Public 이면 보내지 않음.
    토큰은 📝 메모 동기화용으로 이 브라우저에 암호화돼 있는 것을 씀 → 잠금을 풀어야 보낼 수 있고, 토큰에 Issues 쓰기 권한이 필요. */
 let memoSending = false;   // 두 번 눌러 같은 글이 두 번 올라가지 않게
-async function sendMemo(i) {   // i 없음 = 입력칸의 새 글, i 숫자 = 이미 저장된 메모(i번째)를 보냄
-  const old = Number.isInteger(i), list = load('memo_' + cur), it = old ? list[i] : null;
-  const t = old ? ((it && it.text) || '').trim() : $('txt').value.trim();
-  if (!t || memoSending) return;
-  if (!MEMO.data || !MEMO.gh || !MEMO.gh.token) { alert('📮 보내려면 🔒 관심종목 탭에서 잠금을 먼저 풀어 주세요.\n(📝 메모 탭에 GitHub 동기화 토큰이 설정돼 있어야 합니다)'); return; }
-  const tag = old ? (it.tag || '메모') : $('tag').value, btn = old ? null : $('sendbtn');
-  memoSending = true; if (btn) { btn.disabled = true; btn.textContent = '보내는 중…'; }
+async function sendMemo(i) {   // 이 브라우저에 저장된 i번째 시황 메모를 Issue 로 보냄
+  const day = cur, it = load('memo_' + day)[i], t = ((it && it.text) || '').trim();
+  if (!t || it.issue || memoSending) return;
+  if (!memoReady()) { alert('📮 보내려면 🔒 관심종목 탭에서 잠금을 먼저 풀어 주세요.\n(📝 메모 탭에 GitHub 동기화 토큰이 설정돼 있어야 합니다)'); return; }
+  const note = text => { memoNote = { day, text }; const el = $('memonote'); if (el && cur === day) el.textContent = text; };
+  memoSending = true; note('📮 보내는 중…');
   try {
     await memoRepoCheck();   // Private 저장소일 때만 보냄
     const first = t.split('\n')[0].trim().slice(0, 60);
-    const body = `${t}\n\n---\n시황 날짜: ${cur} · ${old ? `메모 작성: ${it.time} · ` : ''}보낸 시각: ${nowKST()} KST · market-lab 시황 탭에서 보냄`;
-    const r = await gh('/issues', { method: 'POST', body: JSON.stringify({ title: `[${tag}] ${first}`, body }) });
+    const body = `${t}\n\n---\n시황 날짜: ${day} · 메모 작성: ${it.time} · 보낸 시각: ${nowKST()} KST · market-lab 시황 탭에서 보냄`;
+    const r = await gh('/issues', { method: 'POST', body: JSON.stringify({ title: `[${it.tag || '메모'}] ${first}`, body }) });
     if (!r || !r.number) throw plainErr('Issue를 만들지 못했습니다 — 토큰이 이 저장소의 Issues 에 접근할 수 있는지 확인하세요');
-    const a = load('memo_' + cur), sent = { issue: r.number, url: r.html_url };
-    if (old) { const k = a.findIndex(m => m.time === it.time && m.text === it.text); if (k >= 0) Object.assign(a[k], sent); }
-    else a.unshift({ tag, text: t, time: new Date().toLocaleString('ko-KR'), ...sent });
-    save('memo_' + cur, a); render();
+    const a = load('memo_' + day), k = a.findIndex(m => m.time === it.time && m.text === it.text);
+    if (k >= 0) Object.assign(a[k], { issue: r.number, url: r.html_url });
+    save('memo_' + day, a);
+    note(`📮 #${r.number} 으로 보냈습니다 — 매일 19:40 Claude가 읽고 답변합니다.`);
   } catch (e) {
     const m = String((e && e.message) || e);
-    alert('📮 보내기 실패: ' + (/GitHub (401|403)/.test(m) ? '토큰에 Issues 쓰기 권한이 없습니다 — GitHub 토큰 설정에서 Issues: Read and write 를 추가하세요' : m) + (old ? '' : '\n(글은 아직 입력칸에 남아 있습니다)'));
-    if (btn) { btn.disabled = false; btn.textContent = '📮 Claude에게 보내기'; }
-  } finally { memoSending = false; }
+    const why = /GitHub (401|403)/.test(m) ? '토큰에 Issues 쓰기 권한이 없습니다 — GitHub 토큰 설정에서 Issues: Read and write 를 추가하세요' : m;
+    note('📮 보내기 실패: ' + why + ' (메모는 이 브라우저에 저장돼 있어 옆의 📮 보내기로 다시 보낼 수 있습니다)');
+    alert('📮 보내기 실패: ' + why + '\n(메모는 이 브라우저에 저장돼 있습니다)');
+  } finally { memoSending = false; if (cur === day) render(); }
 }
 window.addEventListener('hashchange', () => { hideModal(); render(); });
 render();
