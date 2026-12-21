@@ -894,7 +894,7 @@ function riskHtml(r) {   // 소형주·진입보류 배지 + 희석 일자 + 기
   return (b + hold + dilHtml(r.dil) + other.map(f => `<div>${f}</div>`).join('')) || '-';
 }
 function calMergePrivate() {   // 잠금 해제 상태면 관심종목 희석 일정 + 💬 내 메모·🤖 Claude 답변을 일정 탭에 합침(공개 파일에는 없음)
-  if (!memoReady()) MCAL.events = null;   // 잠기면(또는 토큰이 없으면) 메모·답변을 메모리에서도 지움
+  if (!memoReady()) Object.assign(MCAL, { events: null, tried: false, msg: '' });   // 잠기면(또는 토큰이 없으면) 메모·답변을 메모리에서도 지움
   if (!CAL.data) return;
   const dil = WATCH.data ? L(WATCH.data.cal) : [], mine = L(MCAL.events);
   CAL.data.events = L(CAL.data.events).filter(e => !e.private).concat(dil, mine).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
@@ -1156,21 +1156,21 @@ async function openStock(code) {
 
 /* ── 🗓 증시 일정 탭 (data/calendar/calendar.json, calendar_build.py 가 만듦) ── */
 const CAL = { view: 'week', base: null, off: {}, data: null };
-const CAT_COL = { '매크로·금리': '#2a78d6', '지수·수급': '#6250d6', '실적·공시': '#c98500', '학회·바이오': '#1baf7a', '전시·산업': '#eb6834', '정책·외교': '#d55181', '계절성·세제': '#64748b', '종목·테마 일정': '#0e7490', '종목 일정(악재)': '#e11d48', '관심·희석': '#9333ea', '내 메모·Claude': '#111827' };
+const CAT_COL = { '매크로·금리': '#2a78d6', '지수·수급': '#6250d6', '실적·공시': '#c98500', '학회·바이오': '#1baf7a', '전시·산업': '#eb6834', '정책·외교': '#d55181', '계절성·세제': '#64748b', '종목·테마 일정': '#0e7490', '종목 일정(악재)': '#e11d48', '관심·희석': '#9333ea', '내 메모·Claude': '#15803d' };
 /* 💬 내 메모 · 🤖 Claude 답변 (잠금 해제 + 📝 메모 탭 GitHub 토큰이 있을 때만 표시)
    Private 메모 저장소의 Issue = 내 메모, '🤖 Claude'로 시작하는 댓글 = 매일 19:40 예약 작업이 단 답변 요약.
    이 브라우저가 토큰으로 직접 읽어 오고, 공개 파일에는 없음. 잠그면 calMergePrivate 가 메모리에서도 지움.
    날짜: 본문의 '시황 날짜:'(시황 탭에서 보낸 메모) → 없으면 Issue 만든 날(KST). 'not planned'·'duplicate'로 닫은 Issue 는 숨김.
    한계: 최근 Issue 100개 · 최근 댓글 100개까지만 읽음. */
 const MCAT = '내 메모·Claude', CLAUDE_MARK = '🤖 Claude';
-const MCAL = { events: null, loading: false, msg: '' };
+const MCAL = { events: null, loading: false, msg: '', tried: false };   // tried: 이번 잠금 해제 동안 한 번 불러왔는지(실패해도 자동 재시도 안 함 → ↻ 로만)
 const kstAt = iso => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 const mcut = (s, n) => (s = String(s || '')).length > n ? s.slice(0, n) + '…' : s;
 const memoFirst = s => String(s || '').split('\n').map(x => x.trim()).find(x => x && x !== '---') || '';
 const memoBodyOnly = b => String(b || '').split('\n---\n')[0].trim();   // 시황 탭 꼬리말(시황 날짜·보낸 시각) 앞까지
 async function memoCalLoad(force) {
-  if (!memoReady() || MCAL.loading || (MCAL.events && !force)) return;
-  MCAL.loading = true; MCAL.msg = '💬 메모·🤖 답변 불러오는 중…'; calStatus();
+  if (!memoReady() || MCAL.loading || (MCAL.tried && !force)) return;
+  MCAL.tried = true; MCAL.loading = true; MCAL.msg = '💬 메모·🤖 답변 불러오는 중…'; calStatus();
   try {
     await memoRepoCheck();   // Private 저장소일 때만
     const [iss, com] = await Promise.all([gh('/issues?state=all&per_page=100'), gh('/issues/comments?sort=created&direction=desc&per_page=100')]);
@@ -1191,14 +1191,17 @@ async function memoCalLoad(force) {
   }
   MCAL.loading = false;
   calMergePrivate();
-  if (location.hash.slice(1).startsWith('cal') && $('calbody')) { calDraw(); calStatus(); }
+  if (location.hash.slice(1).startsWith('cal') && $('calbody')) calendarPage();   // 분류 칩(내 메모·Claude)까지 다시 그림. tried 덕분에 다시 불러오지 않음
 }
+function calJumpMemo(d) { CAL.base = pD(d); calDraw(); const b = $('calbody'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function calStatus() {
   const el = $('mcalst'); if (!el) return;
   if (!MEMO.data) { el.innerHTML = ''; return; }
   if (!memoReady()) { el.innerHTML = '💬 내 메모·🤖 Claude 답변을 보려면 📝 메모 탭에 GitHub 토큰을 넣어 주세요.'; return; }
   const ev = L(MCAL.events);
-  el.innerHTML = MCAL.msg ? esc(MCAL.msg) : `💬 내 메모 ${ev.length}건 · 🤖 Claude 답변 ${ev.filter(x => x.memo.claude.length).length}건 표시 중 <small>(검정 '내 메모·Claude')</small> <button class="tab" onclick="memoCalLoad(true)">↻ 새로고침</button>`;
+  const last = ev.map(x => x.date).sort().pop();
+  el.innerHTML = MCAL.msg ? esc(MCAL.msg) + ` <button class="tab" onclick="memoCalLoad(true)">↻ 다시 시도</button>` : `💬 내 메모 ${ev.length}건 · 🤖 Claude 답변 ${ev.filter(x => x.memo.claude.length).length}건 표시 중 <small>(초록 '내 메모·Claude')</small>`
+    + (last ? ` <button class="tab" onclick="calJumpMemo('${last}')">📍 최근 메모 ${last.slice(5)} 보기</button>` : '') + ` <button class="tab" onclick="memoCalLoad(true)">↻ 새로고침</button>`;
 }
 function memoCalOpen(e) {
   const M = e.memo, linkify = s => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
@@ -1217,7 +1220,7 @@ function calEvents(from, to) {
 }
 function calChip(e, short) {
   const c = CAT_COL[e.cat] || '#334155', i = CAL.data.events.indexOf(e);
-  if (e.memo) return `<button class="cev" style="border-left:3px solid ${c}" onclick="calOpen(${i})">${short ? '' : `<small class="mut">${e.date.slice(5)}</small> `}💬 ${esc(mcut(e.title, short ? 24 : 40))}<br>${e.memo.core ? `<span style="color:#0f766e">🤖 ${esc(mcut(e.memo.core, short ? 30 : 50))}</span>` : '<small class="mut">🤖 답변 대기</small>'}</button>`;
+  if (e.memo) return `<button class="cev" style="border-left:4px solid ${c};background:#f0fdf4" onclick="calOpen(${i})">${short ? '' : `<small class="mut">${e.date.slice(5)}</small> `}💬 ${esc(mcut(e.title, short ? 24 : 40))}<br>${e.memo.core ? `<span style="color:#0f766e">🤖 ${esc(mcut(e.memo.core, short ? 30 : 50))}</span>` : '<small class="mut">🤖 답변 대기</small>'}</button>`;
   const b = (e.recurring ? '<span title="매년·매달 반복">↻</span>' : '') + (e.status === 'estimated' ? ' <i title="과거 날짜로 추정">추정</i>' : e.status === 'rule' ? ' <i title="규칙으로 계산">규칙</i>' : e.status === 'candidate' ? ' <i>후보</i>' : '') + (e.verified === false ? ' <i title="날짜 출처 검증 전">미검증</i>' : '');
   return `<button class="cev" style="border-left:3px solid ${c}" onclick="calOpen(${i})">${short ? '' : `<small class="mut">${e.date.slice(5)}${e.end !== e.date ? '~' + e.end.slice(5) : ''}</small> `}${esc(e.title)} ${b}</button>`;
 }
