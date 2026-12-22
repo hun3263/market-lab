@@ -225,7 +225,7 @@ function drawChart(sp, W = sp.W, H = sp.H) {
     else g += `<line x1="${xx.toFixed(1)}" x2="${xx.toFixed(1)}" y1="${Y(Math.max(o, cl)).toFixed(1)}" y2="${(Y(Math.min(o, cl)) + 1).toFixed(1)}" stroke="${col}" stroke-width="${Math.max(1.5, cw)}"/>`;
     if (sp.marks) { const m = sp.marks(s0 + i); if (m) g += `<circle cx="${xx.toFixed(1)}" cy="${(Y(h) - 7).toFixed(1)}" r="3.5" fill="${m}" stroke="var(--surface)" stroke-width="1.2"/>`; } });
   if (sp.type !== 'bar') ser.forEach((s, k) => { if (oh && k === 0) return;
-    g += line(s.v, s.color, mini ? 1.6 : 2);
+    g += line(s.v, s.color, s.w || (mini ? 1.6 : 2), s.dash);
     if (sp.marks) s.v.forEach((v, i) => { const m = sp.marks(s0 + i); if (m && v != null) g += `<circle cx="${X(i)}" cy="${Y(v)}" r="4.5" fill="${m}" stroke="var(--surface)" stroke-width="1.5"/>`; });
     const li = s.v.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
     if (li != null && li >= 0) g += `<circle cx="${X(li)}" cy="${Y(s.v[li])}" r="${mini ? 2.5 : 3.5}" fill="${s.color}"/>`; });
@@ -583,21 +583,44 @@ function cmpBlock(S) {
     <p class="mut">미국 ETF는 한국 날짜 직전에 끝난 미국 세션 종가로 맞췄습니다. 그래서 한국 지수와 미국 ETF 사이 값은 "미국 전일 → 한국 당일" 상관입니다(한국끼리·미국끼리는 같은 날 기준). 1에 가까울수록 같은 방향, 0 근처는 무관, 음수는 반대 방향. 미국 휴장일은 수익률 0으로 들어가 상관이 조금 낮게 나올 수 있습니다.</p>`;
 }
 
-/* ── 1-d. 공매도 비중 상위(short.json, 시총 상위 50 기준) ── */
+/* ── 1-d. 공매도 비중(short.json: 시총 상위 50 + 한 번 추적한 종목은 계속, 2026-12-21 개편) ──
+   20일 평균 공매도가 = 최근 20거래일 공매도 거래대금 합 ÷ 공매도 수량 합(체결 기준 → 잔고 평단 아님). 현재가 = 이 날짜 히트맵 수집 시각 가격.
+   이름 누르기 → shortChart: 가격 캔들 + 그날 공매도 평균가 + 20·60일·전체 가중평균, 아래 칸 공매도 비중(전체 기록 market/short/<코드>.json) */
+const shortWavg = (rows, n) => { let q = 0, a = 0; (n ? rows.slice(-n) : rows).forEach(x => { if (x[2] && x[4]) { q += x[2]; a += x[4]; } }); return q ? a / q : null; };
 function shortBlock(SH) {
-  const D = SH.data || {}, NM = SH.names || {};
+  const D = SH.data || {}, NM = SH.names || {}, U = new Set(L(SH.universe));
+  const hc = HEAT ? L(HEAT.cols) : [], pi = hc.indexOf('price'), HP = pi >= 0 ? Object.fromEntries(L(HEAT.rows).map(r => [r[0], r[pi]])) : {};
   const rows = Object.keys(D).map(c => {
     const r = L(D[c]).filter(x => x[0] < cur); if (!r.length) return null;   // 이 날짜 이전에 확정된 마지막 거래일
     const t = r[r.length - 1], p5 = r.slice(-6, -1).map(x => x[3]), a5 = p5.length ? p5.reduce((x, y) => x + y, 0) / p5.length : null;
-    return { c, d: t[0], close: t[1], pct: t[3], amt: t[4], avg: t[5], x5: a5 ? t[3] / a5 : null };
+    return { c, d: t[0], pct: t[3], amt: t[4], w20: shortWavg(r, 20), px: HP[c] || null, x5: a5 ? t[3] / a5 : null, out: U.size > 0 && !U.has(c) };
   }).filter(Boolean);
   if (!rows.length) return '';
-  const last = rows.map(r => r.d).sort().pop(), top = rows.filter(r => r.d === last).sort((a, b) => b.pct - a.pct).slice(0, 15);
-  return `<h3>공매도 비중 상위 15 <small class="mut">시총 상위 ${L(SH.universe).length || 50}종목 중 · ${esc(last)} 확정치</small></h3>` +
-    tbl(['종목', '공매도 비중', '5일 평균 대비', '공매도 거래대금', '공매도 평균가', '종가의 평균가 대비'], top.map(r => [esc(NM[r.c] || r.c),
-      r.pct.toFixed(2) + '%', r.x5 == null ? '-' : r.x5.toFixed(1) + '배', (r.amt / 1e8).toFixed(0) + '억', Math.round(r.avg).toLocaleString() + '원',
-      r.avg ? pctn((r.close / r.avg - 1) * 100) : '-'])) +
-    '<p class="mut">공매도 비중 = 공매도량 ÷ 거래량. 평균가는 그날 공매도 체결 평균이라 잔고 전체의 평단이 아닙니다. 종가가 평균가보다 낮으면(−) 그날 공매도는 평가이익 상태. 시장 전체 순위는 <a href="https://data.krx.co.kr/contents/MDC/STAT/srt/MDCSTAT304.jsp" target="_blank" rel="noopener">KRX 공매도 거래 상위 50</a>(당일분은 22시 이후 공개).</p>';
+  const last = rows.map(r => r.d).sort().pop(), list = rows.filter(r => r.d === last).sort((a, b) => b.pct - a.pct), all = !!UI.shortAll, top = all ? list : list.slice(0, 15);
+  return `<h3>공매도 비중 ${all ? '전체' : '상위 15'} <small class="mut">추적 ${list.length}종목 중 · ${esc(last)} 확정치</small> <span class="seg">${[[0, '상위 15'], [1, `전체 ${list.length}`]].map(([k, t]) => `<button class="${!!k === all ? 'on' : ''}" onclick="event.stopPropagation();UI.shortAll=${k};rerenderBlock('short')">${t}</button>`).join('')}</span></h3>` +
+    tbl(['종목', '공매도 비중', '5일 평균 대비', '공매도 거래대금', '20일 평균 공매도가', `현재가${HEAT && HEAT.asof ? ` <small class="mut">${esc(String(HEAT.asof).slice(5))}</small>` : ''}`], top.map(r => [
+      `<button class="stk" onclick="shortChart('${esc(r.c)}')">${esc(NM[r.c] || r.c)}</button>${r.out ? ' <small class="mut">상위50 밖</small>' : ''}`,
+      r.pct.toFixed(2) + '%', r.x5 == null ? '-' : r.x5.toFixed(1) + '배', (r.amt / 1e8).toFixed(0) + '억', r.w20 ? Math.round(r.w20).toLocaleString() + '원' : '-',
+      r.px ? `${Math.round(r.px).toLocaleString()}원${r.w20 ? '<br>' + pctn((r.px / r.w20 - 1) * 100) : ''}` : '-'])) +
+    '<p class="mut">공매도 비중 = 공매도량 ÷ 거래량. <b>20일 평균 공매도가</b> = 최근 20거래일 공매도 거래대금 합 ÷ 공매도 수량 합. 체결 기준이라 이미 갚은 물량도 섞인 "최근 공매도의 평균 단가"이고 잔고 평단은 아닙니다. 현재가가 이보다 낮으면(−) 최근 공매도는 평균적으로 이익 구간입니다. 종목 이름을 누르면 공매도 차트. 시총 상위 50에서 빠진 종목도 계속 추적합니다. 시장 전체 순위는 <a href="https://data.krx.co.kr/contents/MDC/STAT/srt/MDCSTAT304.jsp" target="_blank" rel="noopener">KRX 공매도 거래 상위 50</a>(당일분은 22시 이후 공개).</p>';
+}
+async function shortChart(code) {
+  const [F, S] = await Promise.all([getJ(`market/short/${code}.json`), getJ(`stocks/${code}.json`)]);
+  const R = L(F && F.rows).length ? F.rows : L(((SHORT || {}).data || {})[code]); if (R.length < 2) return;
+  const nm = (F && F.name) || ((SHORT || {}).names || {})[code] || code, P = Object.fromEntries(L(S && S.prices).map(r => [r[0], r]));
+  const cq = [], ca = []; R.forEach((r, i) => { const ok = r[2] && r[4]; cq[i] = (cq[i - 1] || 0) + (ok ? r[2] : 0); ca[i] = (ca[i - 1] || 0) + (ok ? r[4] : 0); });
+  const roll = n => R.map((_, i) => { if (n && i < n - 1) return null; const j = n ? i - n : -1, q = cq[i] - (j >= 0 ? cq[j] : 0); return q ? (ca[i] - (j >= 0 ? ca[j] : 0)) / q : null; });   // i일까지 n일(0 = 처음부터) 가중평균
+  const oh = R.map(r => { const p = P[r[0]]; return p && p.length >= 6 && r[1] && Math.abs(p[1] / r[1] - 1) < 0.005 ? ohlcRow(p[5], p[3], p[4], r[1]) : null; });   // 종목 상세(수정주가)와 종가가 같을 때만 시고저 사용
+  const ser = [{ name: '종가', color: 'var(--ink)', v: R.map(r => r[1]) },
+    { name: '그날 공매도 평균가', color: '#8b5cf6', v: R.map(r => r[5] || null), w: 1.2, dash: '2 3' },
+    { name: '20일 가중평균', color: '#f59e0b', v: roll(20) }, { name: '60일 가중평균', color: '#0d9488', v: roll(60) },
+    { name: `전체 가중평균(${String(R[0][0]).slice(2)}~)`, color: '#6b7280', v: roll(0), w: 1.6, dash: '6 4' }];
+  const sp = { type: 'line', title: `${nm} 공매도 · 가격 대비 평균 공매도가`, x: R.map(r => r[0]), series: ser, fmt: v => Math.round(v).toLocaleString(), range: Math.min(120, R.length), draw: 'stk:' + code,
+    ohlc: oh.some(Boolean) ? oh : null, vol: R.map(r => r[3]), volName: '공매도 비중', volFmt: v => (+v).toFixed(2) + '%',
+    extra: i => `<br>공매도 ${(+R[i][2]).toLocaleString()}주 · ${won0(R[i][4])}`,
+    legend: legend(ser.map(s => [s.name, s.color])),
+    note: `가중평균 공매도가 = 그 기간 공매도 거래대금 합 ÷ 공매도 수량 합. 키움 ka10014(공매도 '체결')라 이미 갚은 물량을 알 수 없어 잔고 평단이 아니라 "그 기간 공매도의 평균 단가"입니다. 가격이 평균선 아래면 그 기간 공매도는 평균적으로 이익, 위면 손실 구간. 아래 칸은 공매도 비중(공매도량 ÷ 거래량). 기록 시작 ${esc(R[0][0])} · ${R.length}거래일. 추세선은 종목 상세 차트와 함께 저장됩니다.` };
+  chart(sp); zoomChart(sp.id);
 }
 
 /* ── 1-b. 투자자별: 회차(오늘) + 일별 + 누적 ── */
@@ -1038,7 +1061,7 @@ async function render() {
     if (v.heat || HEAT) s1 += heatBlock();
     s1 += indicatorsHtml(v.indicators);
     if (O) s1 += lendingBlock(v.indicators, O);
-    if (SHORT) s1 += shortBlock(SHORT);
+    if (SHORT) { BLOCK.short = () => shortBlock(SHORT); s1 += `<div id="blk-short">${BLOCK.short()}</div>`; }
     s1 += L(v.notes).length ? '<p class="mut">' + L(v.notes).map(esc).join('<br>') + '</p>' : '';
     h += sec('1. 국내 지수 · 종합 시황', s1);
 

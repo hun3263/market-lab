@@ -34,7 +34,8 @@ GLOBAL = (("QQQ", "ND", "나스닥100"), ("SPY", "NY", "S&P500"), ("IBIT", "ND",
           ("ETHA", "ND", "이더리움"), ("GLD", "NY", "금"), ("TLT", "ND", "미국채20년"))
 GLOBAL_KEEP = 400                   # 종목별 보관 일수(약 1년 7개월)
 SHORT_N = int(os.environ.get("SHORT_N", "50"))   # 공매도 추이 대상: 시가총액 상위 N (히트맵 유니버스 순서)
-SHORT_KEEP = 250                    # 종목별 보관 거래일 수(약 1년)
+SHORT_SUM = 60                      # short.json(요약)에 남기는 최근 거래일 수. 종목별 전체 기록은 market/short/<코드>.json, 보관 기한 없음(2026-12-21 사용자 결정)
+SHORT_COLS = ["date", "close", "shortQty", "shortPct", "shortAmt원", "shortAvg"]
 
 
 def _num(s):
@@ -450,36 +451,54 @@ def amount_stats(rows, today):
 
 
 # ───────────────────────── 회차마다 실행 ─────────────────────────
+def short_wavg(rows, n=None):
+    """가중평균 공매도가 = 공매도 거래대금 합 ÷ 공매도 수량 합 (최근 n거래일, None이면 기록 전체). 행 = SHORT_COLS 순서.
+    공매도 '체결' 기준이라 상환된 물량을 모름 → 잔고 평단이 아니라 그 기간 공매도의 평균 단가."""
+    r = rows[-n:] if n else rows
+    q = sum(x[2] for x in r if x[2] and x[4])
+    return round(sum(x[4] for x in r if x[2] and x[4]) / q, 1) if q else None
+
+
 def update_short(mk, d, session, out_dir, heat, notes):
-    """1차(noon) 회차에만 하루 한 번(비어 있으면 그 회차에 3쪽으로 처음 채움). 관심종목은 공개 파일에 넣지 않음(🔒 탭 목록 노출 방지)."""
-    path = Path(out_dir) / "market" / "short.json"
-    sh = load_json(path, {})
-    data = sh.get("data", {})
-    first = not data
-    if not heat or not hasattr(mk, "short_trend") or session != "noon":   # 처음 채우기도 noon 회차만(전부 실패해도 하루 최대 150회)
+    """1차(noon) 회차에만 하루 한 번. 대상 = 오늘 시가총액 상위 SHORT_N + 한 번이라도 추적한 종목(상위에서 빠져도 계속 수집, 2026-12-21).
+    종목별 전체 기록은 market/short/<코드>.json(보관 기한 없음, 기록이 없던 종목은 3쪽≈60거래일로 처음 채움),
+    short.json 은 화면 첫 로딩용 요약(최근 SHORT_SUM일 + 20·60일·전체 가중평균). 관심종목은 공개 파일에 넣지 않음(🔒 탭 목록 노출 방지)."""
+    base = Path(out_dir) / "market"
+    path, sdir = base / "short.json", base / "short"
+    if not heat or not hasattr(mk, "short_trend") or session != "noon":   # 전부 실패해도 하루 최대 (종목 수 × 3)회
         return None
+    sh = load_json(path, {})
+    old = sh.get("data", {})                                 # 예전 short.json 에만 있던 기록은 종목 파일로 옮겨 이어감
     top = [(r[0], r[1]) for r in heat.get("rows", [])[:SHORT_N]]
-    fails = 0
-    for code, _name in top:
+    names = {**sh.get("names", {}), **dict(top)}
+    tracked = sorted({f.stem for f in sdir.glob("*.json")} | set(old))
+    codes = [c for c, _ in top] + [c for c in tracked if c not in dict(top)]
+    fails, hists = 0, {}
+    for code in codes:
+        f = sdir / f"{code}.json"
+        hist = load_json(f, {}).get("rows") or old.get(code) or []
         try:
-            rows = mk.short_trend(code, d, pages=3 if first else 1)
+            rows = mk.short_trend(code, d, pages=1 if hist else 3)
         except Exception as e:
             fails += 1
-            print(f"[경고] 공매도 추이 {code}: {e}", file=sys.stderr)
-            continue
-        m = {r[0]: r[1:] for r in data.get(code, [])}
+            print(f"[경고] 공매도 추이 {code}: {type(e).__name__}", file=sys.stderr)
+            rows = []
+        m = {r[0]: r[1:] for r in hist}
         m.update({r[0]: r[1:] for r in rows})
-        data[code] = [[k] + v for k, v in sorted(m.items())][-SHORT_KEEP:]
+        hist = [[k] + v for k, v in sorted(m.items())]
+        if not hist:
+            continue
+        if rows or not f.exists():
+            save_json(f, {"code": code, "name": names.get(code, code), "cols": SHORT_COLS, "rows": hist})
+        hists[code] = hist
     if fails:
-        notes.append(f"공매도 추이 실패 {fails}/{len(top)}종목")
-    cut = (d - dt.timedelta(days=120)).isoformat()          # 120일 넘게 갱신 없는 종목(상위 50 이탈)은 정리
-    data = {c: v for c, v in data.items() if v and v[-1][0] >= cut}
-    names = {**sh.get("names", {}), **dict(top)}
+        notes.append(f"공매도 추이 실패 {fails}/{len(codes)}종목")
     save_json(path, {"updated": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
-                     "basis": f"시가총액 상위 {SHORT_N}종목(히트맵 유니버스 순서), 전날까지 확정치. 출처 키움 ka10014",
-                     "cols": ["date", "close", "shortQty", "shortPct", "shortAmt원", "shortAvg"],
-                     "universe": [c for c, _ in top], "names": {c: names.get(c, c) for c in data}, "data": data})
-    return len(top) - fails
+                     "basis": f"시가총액 상위 {SHORT_N}종목(히트맵 유니버스 순서) + 한 번 추적한 종목은 상위에서 빠져도 계속. 전날까지 확정치. 출처 키움 ka10014",
+                     "cols": SHORT_COLS, "universe": [c for c, _ in top], "names": {c: names.get(c, c) for c in hists},
+                     "avg": {c: {"a20": short_wavg(h, 20), "a60": short_wavg(h, 60), "all": short_wavg(h), "from": h[0][0], "n": len(h)} for c, h in hists.items()},
+                     "data": {c: h[-SHORT_SUM:] for c, h in hists.items()}, "full": "market/short/<코드>.json"})
+    return len(codes) - fails
 
 
 def update(src, d, session, out_dir, idx, breadth, notes):
