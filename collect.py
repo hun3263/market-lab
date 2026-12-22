@@ -891,6 +891,9 @@ def build_snapshot(src, d, session, use_news=True, api_key=None, prev=None, out_
     intra = None
     if out_dir and session in ("close", "nxt") and hasattr(src, "history"):
         intra = safe("장중 수급 흐름", lambda: _m.intraday(src, d, notes), None)
+    if out_dir and hasattr(src, "_call"):          # 큰 차트용 월봉(한 달에 한 번)·5분봉(지수·해외 ETF·거래대금 상위 15)
+        import bars
+        safe("월봉·5분봉", lambda: bars.update(src, d, session, out_dir, top_amt, notes), None)
 
     snap = {"session": session, "label": SESSIONS[session]["label"], "basis": basis,
             "asof": dt.datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
