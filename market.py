@@ -461,7 +461,7 @@ def short_wavg(rows, n=None):
 
 def update_short(mk, d, session, out_dir, heat, notes):
     """1차(noon) 회차에만 하루 한 번. 대상 = 오늘 시가총액 상위 SHORT_N + 한 번이라도 추적한 종목(상위에서 빠져도 계속 수집, 2026-12-21).
-    종목별 전체 기록은 market/short/<코드>.json(보관 기한 없음, 기록이 없던 종목은 3쪽≈60거래일로 처음 채움),
+    종목별 전체 기록은 market/short/<코드>.json(보관 기한 없음, 기록이 60일보다 짧은 종목은 3쪽≈60거래일로 채움),
     short.json 은 화면 첫 로딩용 요약(최근 SHORT_SUM일 + 20·60일·전체 가중평균). 관심종목은 공개 파일에 넣지 않음(🔒 탭 목록 노출 방지)."""
     base = Path(out_dir) / "market"
     path, sdir = base / "short.json", base / "short"
@@ -478,7 +478,7 @@ def update_short(mk, d, session, out_dir, heat, notes):
         f = sdir / f"{code}.json"
         hist = load_json(f, {}).get("rows") or old.get(code) or []
         try:
-            rows = mk.short_trend(code, d, pages=1 if hist else 3)
+            rows = mk.short_trend(code, d, pages=1 if len(hist) >= 60 else 3)   # 기록이 60일보다 짧으면 앞부분도 채움
         except Exception as e:
             fails += 1
             print(f"[경고] 공매도 추이 {code}: {type(e).__name__}", file=sys.stderr)
