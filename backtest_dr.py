@@ -6,7 +6,7 @@
                           선정일 종가 +10%↑ 양봉, 일봉상 직전 고점 돌파
               [추정] 직전 고점 = 기준봉 이전 120거래일 최고가
   6등분선     [팩트 p8]  : 피보나치 0.17·0.34·0.5·0.67·0.84 (저점~고점)
-              [추정] n차선 = 고점 − n/6 × (고점 − 0일차 저점), 고점 = 매수 전날까지의 최고가(갱신 반영)
+              [팩트 p21~22] 1차선 = 고점, n차선 = 고점 − (n−1)/6 × (고점 − 0일차 저점). 고점은 선정 뒤 새 기준봉이 나올 때만 갱신
   매수        [팩트 p27] : 2차선 1회 + 3차선 1회 (선정일 종가가 2차선 근처·아래면 3차선·4차선), 1:1:1
               [팩트 p28] : 3차 = 직전 매수가 대비 −6~7% (기본 −6.5%)
               [추정] 매수 기간 = 선정 다음날부터 5거래일
@@ -63,6 +63,11 @@ def regime_of(idx_rows, date, mkt="KOSPI"):
 IDX = {}
 
 
+def is_base(b, i):
+    r = round((b[i]["close"] / b[i - 1]["close"] - 1) * 100, 2)
+    return any(r >= th and b[i]["amount"] >= amt for th, amt in P["base"])
+
+
 def find_setups(b):
     """b = 일봉 리스트 → 선정(setup) 목록"""
     out, skip_to = [], 0
@@ -72,7 +77,7 @@ def find_setups(b):
         r = round((b[i]["close"] / b[i - 1]["close"] - 1) * 100, 2)   # 반올림: 경계값(17.0%)이 소수 오차로 빠지지 않게
         if not any(r >= th and b[i]["amount"] >= amt for th, amt in P["base"]):
             continue
-        low0 = b[i]["low"]
+        low0 = b[i - 1]["low"] if b[i]["high"] == b[i]["low"] else b[i]["low"]      # [팩트 p14] 쩜상이면 전날 저가
         prior_hi = max([x["high"] for x in b[max(0, i - P["prior_high_n"]):i]] or [0])
         for s in range(i, min(i + P["sel_days"] + 1, len(b))):
             cr = round((b[s]["close"] / b[s - 1]["close"] - 1) * 100, 2)
@@ -88,7 +93,7 @@ def simulate(b, su):
     """한 건의 셋업 → 거래 결과(dict) 또는 None(미체결)"""
     s, low0 = su["sel"], su["low0"]
     hi = max(x["high"] for x in b[su["base"]:s + 1])
-    line = lambda n, h: h - n / 6 * (h - low0)
+    line = lambda n, h: h - (n - 1) / 6 * (h - low0)
     la, lb = P["line_a"], P["line_b"]
     if b[s]["close"] <= line(la, hi) * (1 + P["near"]):
         la, lb = la + 1, lb + 1                                 # [팩트] p27-2
@@ -102,7 +107,7 @@ def simulate(b, su):
             break
         if not fills and d > s + P["buy_days"]:
             return None                                        # 매수 기간 내 미체결
-        if not fills:
+        if not fills and d - 1 > s and is_base(b, d - 1):          # [팩트 p21] 새 기준봉이 나올 때만 고점 갱신
             hi = max(hi, b[d - 1]["high"])
         avg = cash_out / qty if qty else None
         # ── 매수 ──

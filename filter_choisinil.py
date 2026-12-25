@@ -187,7 +187,7 @@ def load_events(path, d):
 
 
 def buy_zone(prices, bar_date):
-    """[추정] 종가 기준 근사 매수 자리. DR1강 p8 6등분선(n차선 = 고점 − n/6 × (고점 − 0일차 저점))
+    """[추정] 종가 기준 근사 매수 자리. DR1강 p8 6등분선(1차선 = 고점, n차선 = 고점 − (n−1)/6 × (고점 − 0일차 저점), p21~22)
     + 10·20일 이동평균. 저점 = 기준봉 전날 종가, 고점 = 기준봉 이후 최고 종가 (일봉 고가·저가가 없어 종가로 대신함)"""
     idx = next((i for i, p in enumerate(prices) if p[0] == bar_date), None)
     if idx is None or idx < 1 or len(prices) < 20:
@@ -195,6 +195,8 @@ def buy_zone(prices, bar_date):
     has_hl = all(len(p) >= 5 and p[3] for p in prices[idx:])
     if has_hl:                                   # collect.py v2 이후: [날짜, 종가, 대금, 고가, 저가]
         low0 = prices[idx][4]                    # [팩트 DR1강 p14] 0일차(기준봉) 저점
+        if prices[idx][3] == prices[idx][4] and len(prices[idx - 1]) >= 5 and prices[idx - 1][4]:
+            low0 = prices[idx - 1][4]            # [팩트 DR1강 p14] 쩜상이면 전날 저가
         high = max(p[3] for p in prices[idx:])   # 기준봉 이후 최고가(장중 고가)
     else:                                        # 예전 자료: 종가로 근사
         low0 = prices[idx - 1][1]
@@ -204,7 +206,7 @@ def buy_zone(prices, bar_date):
     closes = [p[1] for p in prices]
     ma10 = sum(closes[-10:]) / 10
     ma20 = sum(closes[-20:]) / 20
-    lines = {n: round(high - n / 6 * (high - low0)) for n in (2, 3, 4)}
+    lines = {n: round(high - (n - 1) / 6 * (high - low0)) for n in (2, 3, 4)}
     close = closes[-1]
     over = []
     for n, v in lines.items():
