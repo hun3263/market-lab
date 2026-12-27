@@ -1395,6 +1395,30 @@ function calDraw() {
   }
   $('calbody').innerHTML = h;
 }
+/* 🧭 주간·월간 증시 정리 (data/calendar/weeks.json. 일요일 저녁 Claude 예약 작업이 올리고 최신 주가 맨 앞) */
+const WK = { day: '', open: {} };
+const mdw = s => { const d = pD(s); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`; };
+const joEok = v => { const a = Math.abs(v), t = Math.floor(a / 1e4), r = a % 1e4; return `<b class="${v < 0 ? 'dn' : 'up'}" style="white-space:nowrap">${v < 0 ? '-' : '+'}${t ? t + '조 ' : ''}${r || !t ? r.toLocaleString() + '억' : ''}</b>`; };
+async function weekCard() {
+  const W = L(((await getJ('calendar/weeks.json')) || {}).weeks), el = $('wkbox');
+  if (!el || !W.length) return;
+  const w = W.find(x => x.date === WK.day) || W[0], ul = a => `<ul>${L(a).map(x => `<li>${x}</li>`).join('')}</ul>`;
+  const fold = (k, t, h) => `<details ${WK.open[k] ? 'open' : ''} ontoggle="WK.open['${k}']=this.open"><summary>${t}</summary>${h}</details>`;
+  const mats = L(w.materials), wait = L(w.waiting), ik = w.ifKeep || {}, ib = w.ifBreak || {};
+  el.innerHTML = `<section><h2>🧭 주간·월간 증시 정리</h2>
+    ${W.length > 1 ? `<label class="mut">주차 <select onchange="WK.day=this.value;weekCard()">${W.map(x => `<option value="${esc(x.date)}" ${x === w ? 'selected' : ''}>${esc(x.date)}</option>`).join('')}</select></label>` : ''}
+    <p style="font-size:16px;font-weight:700;margin:6px 0 2px">${esc(w.headline)}</p><p class="mut" style="margin:0 0 6px">${esc(w.when)}</p><p style="font-size:14px;margin:0 0 10px">${esc(w.lead)}</p>
+    <div class="kv" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${L(w.numbers).map(n => `<div><small>${esc(n.name)}</small><b>${esc(n.close)}</b><small>지난주 ${pctn(n.week)}</small><small>${esc(w.month)} ${pctn(n.month)}</small></div>`).join('')}</div>
+    <p style="font-size:13px;margin:6px 0"><span class="mut">코스피 수급 ${esc(w.flowPeriod)}</span> ${L(w.flows).map(f => `${esc(f.who)} ${joEok(f.eok)}`).join(' · ')}</p>
+    <p class="mut" style="margin:0 0 8px">${L(w.facts).map(f => `${esc(f.name)} ${esc(f.value)}`).join(' · ')}</p>
+    <h3>꼭 볼 날</h3>${ul(L(w.events).filter(e => e.key).map(e => `<b>${mdw(e.date)}</b> ${esc(e.time)} ${esc(e.title)}`))}
+    ${mats.length ? fold('mat', `날짜가 정해진 재료 ${mats.length}개`, tbl(['날짜', '재료', '정리 참고'], mats.map(m => [`${mdw(m.date)}<br><small class="mut">D-${esc(m.left)}</small>`, `<b>${esc(m.title)}</b>${m.sure === '확정' ? '' : ` <small class="mut">${esc(m.sure)}</small>`}<div class="chips" style="margin:3px 0">${L(m.themes).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div><small class="mut">${esc(m.why)}</small>`, m.out ? [...new Set(m.out)].map(d => mdw(d).split('(')[0]).join('~') : '-']))
+      + `<p class="mut">D-는 ${esc(w.matFrom)}부터 남은 거래일. 정리 참고는 방배동 규칙으로 계산한 날(추정)입니다.</p>` + (wait.length ? '<h3>날짜를 기다리는 재료</h3>' + ul(wait.map(x => `<b>${esc(x.title)}</b> ${esc(x.why)}`)) : '')) : ''}
+    ${fold('why', '지난주를 움직인 일', ul(L(w.reasons).map(r => `<b>${esc(r.title)}</b> <small class="mut">${esc(r.status)}</small><br>${esc(r.text)}`)) + `<p class="mut">${esc(w.flowNote)}</p>`)}
+    ${fold('view', '낙관론과 비관론, 조건부 판단', `<h3>낙관론</h3>${ul(L(w.bull).map(esc))}<h3>비관론</h3>${ul(L(w.bear).map(esc))}<p style="font-size:14px"><b>${w.lean === 'bull' ? '낙관론' : '비관론'}이 더 설득력 있음(추정)</b> ${esc(w.leanWhy)}</p>${ul([`${esc(ik.when)} ${esc(ik.then)}`, `${esc(ib.when)} ${esc(ib.then)}`])}`)}
+    ${fold('src', `출처 ${L(w.sources).length}곳`, `<p style="font-size:12px;line-height:1.8">${L(w.sources).filter(x => /^https?:\/\//.test(x.url)).map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)} ${esc(x.date)}</a>`).join(' · ')}</p>`)}
+    <p class="mut" style="margin:8px 0 0">매주 일요일 저녁 Claude가 정리합니다. 투자 판단 자료가 아니라 기록용 요약입니다.</p></section>`;
+}
 async function calendarPage() {
   $('nav').innerHTML = `<div class="topnav"><a href="#">📊 시황</a><a href="#news">📰 뉴스</a><a href="#cal" class="on">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo">📝 메모</a></div>`;
   CAL.data = CAL.data || await getJ('calendar/calendar.json');
@@ -1402,7 +1426,7 @@ async function calendarPage() {
   CAL.base = CAL.base || pD(CAL.data.today);
   calMergePrivate();
   const cats = L(CAL.data.cats);
-  $('view').innerHTML = `<h1>🗓 증시 일정 <small class="mut">갱신 ${esc(CAL.data.generated)}</small></h1>
+  $('view').innerHTML = `<h1>🗓 증시 일정 <small class="mut">갱신 ${esc(CAL.data.generated)}</small></h1><div id="wkbox"></div>
     <section style="padding:10px 14px">${WATCH.data || MEMO.data ? `<b>🔓 관심종목 CB·BW·EB·유상증자 일정 ${L(WATCH.data && WATCH.data.cal).length}건 표시 중</b> <small class="mut">(보라색 '관심·희석')</small> <button class="tab" onclick="watchLock('cal')">🔒 잠그기</button>` : lockForm('관심종목 CB·BW·유증 일정과 💬 내 메모·🤖 Claude 답변은 비밀번호로 잠겨 있습니다', 'cal')}<div id="mcalst" class="mut" style="margin-top:6px"></div></section>
     <style>.cev{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:6px;background:#fff;color:#0f172a;font-weight:400;padding:3px 6px;margin:2px 0;font-size:12.5px;cursor:pointer}.cev i{white-space:nowrap;font-style:normal;font-size:10.5px;color:#64748b;border:1px solid #cbd5e1;border-radius:4px;padding:0 3px}
     .crow{display:flex;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}.crow.today{background:#fff7ed}.crow.wkend .cday{color:#94a3b8}.cday{width:92px;flex:none;font-weight:700;font-size:13px}.cevs{flex:1}
@@ -1415,6 +1439,7 @@ async function calendarPage() {
     <div id="calbody"></div>`;
   calDraw();
   calStatus();
+  weekCard();
   if (memoReady()) memoCalLoad();
 }
 /* ── 🔒 관심종목 탭: data/secure/watch.json(암호화) → 비밀번호로 브라우저 안에서만 풂. 비밀번호·내용은 저장하지 않음 ── */
