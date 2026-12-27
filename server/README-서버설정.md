@@ -118,7 +118,7 @@ tail -30 ~/market-lab.log
 cd ~/market-lab && git pull -q --rebase --autostash && bash server/tg-setup.sh
 ```
 
-- 장 전날 21:00에 일정과 타점 브리핑, 평일 08:08~19:58에 10분마다 목표가 알림, 평일 18:11에 전 종목 종가 저장(비공개 저장소).
+- 장 전날 21:00에 일정과 타점 브리핑, 평일 08:08~19:58에 10분마다 목표가 알림, 평일 15:38에 전 종목 정규장 종가 저장(비공개 저장소). 16시부터는 애프터마켓 가격이 섞이므로 그 뒤에는 저장하지 않습니다.
 - 일정 탭 맨 위의 '주간·월간 증시 정리'는 `data/calendar/weeks.json`에서 읽습니다. 매주 일요일 저녁 Claude 예약 작업이 올립니다(서버는 만들지 않음).
 - 일정 글은 `data/calendar/calendar.json`에서 만듭니다. 재료는 `events.csv`(kind `+`), 휴장·지표는 `calendar_base.csv`(kind `M`)에 넣으면 사이트와 텔레그램에 함께 나옵니다.
 - 봇 토큰은 `~/.market-lab-tg.json`, 비공개 저장소 열쇠는 `~/.ssh/id_market_memo`에만 있습니다. 끄려면 `crontab -e`에서 `# market-lab-tg`가 붙은 네 줄을 지웁니다.

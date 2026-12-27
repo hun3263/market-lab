@@ -1,12 +1,13 @@
 """tg.py : 텔레그램 일정·타점 알림 v4 (조회와 알림만 함, 주문 기능 없음)
 
 사용법  python tg.py [명령]          처음 설치: bash server/tg-setup.sh
-  (없음)   장중 10분마다 목표가 확인, 닿으면 알림 (target_alert.py 를 그대로 씀)
+  (없음)   평일 08:08~19:58, 10분마다 목표가 확인, 닿으면 알림 (target_alert.py 를 그대로 씀). 15:38에는 아래 day 도 함
   eve      장 전날 21:00~22:30, 평일 07:30 : ① 일정 ② 타점 브리핑. 하루에 한 번씩만 보냄
-  day      평일 저녁 : 그날 전 종목 시가·고가·저가·종가·거래량을 비공개 저장소에 저장(저녁 브리핑 계산용)
+  day      정규장 종가 저장 : 전 종목 시가·고가·저가·종가·거래량을 비공개 저장소에(저녁 브리핑 계산용). 15:38, 안 되면 15:48
+           2026-09-14부터 16~20시 애프터마켓이 열려 그 뒤의 '현재가'는 종가가 아님 → 15:35~15:52 밖에서는 저장하지 않음
   cal      일정 글을 지금 보냄        brief    타점 브리핑을 지금 보냄
   install  예약(cron) 등록           key      비공개 저장소 열쇠를 만들고 공개 열쇠를 텔레그램으로 보냄
-  link     열쇠가 등록될 때까지 기다렸다가 연결하고, 처음 한 번 과거 일봉(hist)도 올림      setup  봇 토큰을 처음 넣을 때
+  link     열쇠가 등록될 때까지 기다렸다가 연결      setup  봇 토큰을 처음 넣을 때
 
 봇 토큰은 서버의 ~/.market-lab-tg.json, 비공개 저장소 열쇠는 ~/.ssh/id_market_memo 에만 있습니다. 이 파일에는 비밀값이 없습니다.
 브리핑 형식(~/tg-brief.txt): '## 0|day=2026-12-28' 요약, '## 종목코드|가격=알림 제목|…' 종목 글. 가격은 '이하로 내려오면' 알림.
@@ -14,7 +15,6 @@
 import csv
 import datetime as dt
 import getpass
-import gzip
 import io
 import json
 import os
@@ -35,6 +35,7 @@ CAL = "https://raw.githubusercontent.com/hun3263/market-lab/main/data/calendar/c
 # 휴장일(2027년은 추정): 새로 정해지면 여기와 calendar_base.csv 를 고칩니다
 CLOSED = ("2026-12-25 2026-12-31 2027-01-01 2027-02-08 2027-02-09 2027-03-01 2027-05-05 2027-05-13 2027-08-16 "
           "2027-09-14 2027-09-15 2027-09-16 2027-10-04 2027-10-11 2027-12-27 2027-12-31").split()
+LATE = ("2027-11-18",)      # 한 시간 늦게 닫는 날(수능일, 추정)
 DAY1, D = dt.timedelta(days=1), dt.date.fromisoformat
 told = set()
 
@@ -216,15 +217,14 @@ def eve():
         upload("sent.json", json.dumps(done, ensure_ascii=False), f"sent {day}")
 
 
-def day_all(label=None):
-    """전 종목 하루치(KRX) → brief/day/날짜.csv. 이미 올렸으면 건너뜀. label 을 주면 그 날짜 이름으로 저장"""
-    today = dt.date.today()
-    label = label or str(today)
-    if label == str(today) and shut(today):
-        return None
-    if memo() and git("cat-file", "-e", f"origin/main:brief/day/{label}.csv").returncode == 0:
-        print("already saved:", label)
-        return None
+def saved(label):
+    return bool(memo()) and git("cat-file", "-e", f"origin/main:brief/day/{label}.csv").returncode == 0
+
+
+def day_all(label):
+    """전 종목 하루치(KRX 정규장) → brief/day/날짜.csv. 이미 올렸으면 건너뜀"""
+    if saved(label):
+        return True
     sys.path.insert(0, str(ML))
     import collect
     src = collect.KiwoomSource("close")
@@ -253,43 +253,20 @@ def day_all(label=None):
     return upload(f"day/{label}.csv", buf.getvalue(), f"day {label}")
 
 
-def hist():
-    """처음 한 번(약 15분): 시가총액 400억 이상 종목의 일봉 140일(KRX, 수정주가) → brief/hist.csv.gz"""
-    sys.path.insert(0, str(ML))
-    import collect
-    src = collect.KiwoomSource("close")
-    num = lambda v: int(abs(collect._num(v or 0)))
-    rows = list(csv.DictReader(open(sorted((MEMO / "brief" / "day").glob("*.csv"))[-1], encoding="utf-8")))
-    codes = [r["code"] for r in rows if int(r["shares"] or 0) * int(r["close"]) >= 400e8 and "스팩" not in r["name"]
-             and (r["code"][-1] == "0" or r["code"][-1].isalpha())]
-    buf, ok = io.StringIO(), 0
-    w = csv.writer(buf, lineterminator="\n")
-    w.writerow("date,code,open,high,low,close,volume,amount".split(","))
-    for c in codes:
-        body = {"stk_cd": c, "base_dt": f"{dt.date.today():%Y%m%d}", "upd_stkpc_tp": "1"}
-        try:
-            got = src._rows(src._call("/api/dostk/chart", "ka10081", body), "stk_dt_pole_chart_qry")[:140]
-        except Exception as e:
-            print("hist skip", c, type(e).__name__)
-            continue
-        got = [[f"{r['dt'][:4]}-{r['dt'][4:6]}-{r['dt'][6:]}", c]
-               + [num(r.get(k)) for k in ("open_pric", "high_pric", "low_pric", "cur_prc", "trde_qty", "trde_prica")] for r in got if r.get("dt")]
-        w.writerows(x for x in sorted(got) if all(x[2:7]))
-        ok += len(got) > 0
-    print(f"hist {ok}/{len(codes)}")
-    return ok >= .9 * len(codes) > 1000 and upload("hist.csv.gz", gzip.compress(buf.getvalue().encode(), 9, mtime=0), f"hist {ok} stocks")
-
-
 def day():
+    now = dt.datetime.now()
+    at = now - dt.timedelta(hours=1 if str(now.date()) in LATE else 0)
+    if shut(now.date()) or not dt.time(15, 35) <= at.time() < dt.time(16):
+        return
+    late, why = at.minute > 52, "비공개 저장소에 올리지 못함"
     try:
-        if day_all() is not False:
-            return
-        why = "비공개 저장소에 올리지 못함"
+        ok = saved(str(now.date())) if late else day_all(str(now.date()))
     except Exception as e:
-        why = f"{type(e).__name__} {e}"[:150]
-    print("day failed:", why)
-    if dt.datetime.now().minute >= 30:      # 두 번째 시도까지 실패했을 때만 알림
-        post("오늘 전 종목 종가를 저장하지 못했습니다. 내일 타점 브리핑이 늦거나 빠질 수 있습니다.\n" + why)
+        ok, why = False, f"{type(e).__name__} {e}"[:150]
+    if not ok:
+        print("day failed:", why)
+        if late:                             # 15:38, 15:48 두 번 다 안 됐을 때만 알림
+            post("오늘 전 종목 종가를 저장하지 못했습니다. 내일 타점 브리핑이 늦거나 빠질 수 있습니다.")
 
 
 # ── 설치 ──
@@ -300,8 +277,7 @@ def install():
     keep = [x for x in old.stdout.splitlines() if "# market-lab-tg" not in x]
     go = f"cd {ML} && set -a && . $HOME/.market-lab.env && set +a && ./.venv/bin/python tg.py"
     log = ">> $HOME/market-lab-tg.log 2>&1 # market-lab-tg"
-    new = [f"8-58/10 8-19 * * 1-5 {go} {log}", f"0,30 21,22 * * * {go} eve {log}-eve", f"30 7 * * 1-5 {go} eve {log}-eve",
-           f"11,41 18 * * 1-5 {go} day {log}-day"]
+    new = [f"8-58/10 8-19 * * 1-5 {go} {log}", f"0,30 21,22 * * * {go} eve {log}-eve", f"30 7 * * 1-5 {go} eve {log}-eve"]
     (H / "crontab-before-tg.txt").write_text("\n".join(keep) + "\n")
     subprocess.run(["crontab", "-"], input="\n".join(keep + new) + "\n", text=True, check=True)
     print("schedule OK: 21:00 every day before the market opens")
@@ -324,17 +300,7 @@ def key():
 def link():
     for _ in range(240):                    # 30초마다 두 시간
         if memo():
-            last = dt.date.today()
-            while shut(last) or (last == dt.date.today() and dt.datetime.now().hour < 18):
-                last -= DAY1
-            try:
-                ok = day_all(str(last))
-                more = f"{md(last)} 전 종목 종가도 저장했습니다." if ok is not False else "종가 파일은 올리지 못했습니다."
-            except Exception as e:
-                more = f"종가 저장은 실패: {type(e).__name__} {e}"[:350]
-            post("비공개 저장소 연결 완료. " + more)
-            if git("log", "-1", "--format=%an", "--", "brief/hist.csv.gz").stdout.strip() != "market-lab-server":
-                print("hist:", hist())           # 임시 자료 대신 키움 일봉으로 한 번 바꿈
+            post("비공개 저장소 연결 완료. 평일 15:38에 전 종목 종가를 저장하고, 장 전날 21:00에 새 타점 브리핑을 받아 보냅니다.")
             return
         time.sleep(30)
     post("비공개 저장소가 아직 연결되지 않았습니다. GitHub에 열쇠를 등록하면 다음 21:00 발송 때 저절로 연결됩니다.")
@@ -381,6 +347,7 @@ def run():
         t.main()
     except Exception as e:
         print("fail:", type(e).__name__)
+    day()
 
 
 def cal():
@@ -392,4 +359,4 @@ def cal():
 
 if __name__ == "__main__":
     {"setup": setup, "install": install, "brief": send_all, "eve": eve, "cal": cal, "day": day, "key": key,
-     "link": link, "hist": hist}.get("".join(sys.argv[1:]), run)()
+     "link": link}.get("".join(sys.argv[1:]), run)()
