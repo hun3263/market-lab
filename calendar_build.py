@@ -3,7 +3,8 @@
 합치는 자료
   ① calendar_recurring.json  매년·매달 반복 일정(규칙 + 과거 날짜 + 주최측 발표 날짜)
   ② calendar_base.csv        1년에 한 번 붙여 넣는 확정 일정(kind=M 등)
-  ③ events.csv               최+신+일 '일' 일정(사람이 확정한 것)
+  ③ events.csv               최+신+일 '일' 일정(사람이 확정한 것). kind '+' 는 화면과 텔레그램에 '재료'로 표시
+     추가 열(없어도 됨): url 출처 주소 · end 끝 날짜 · impact 설명 · status estimated(날짜 추정) · cat 분류 · kst 한국 날짜 · out 정리 참고일(개막=3~4거래일 전, 전날, 당일)
   ④ data/calendar/events_candidates.csv  자동 수집 후보 중 confidence=high 만
 과거 반응: 반복 일정의 과거 발생 구간에 대해 코스피·코스닥 등락률(시작 전날 종가 → 종료 다음 날 종가)을
            data/market/series.json 지수 일봉으로 계산해 붙입니다(자료가 있는 기간만).
@@ -39,7 +40,9 @@ def expand(item, lo, hi):
             for m in (item.get("months") or [item.get("month")]):
                 s = (nth_weekday(y, m, item["n"], item["wd"]) if r == "nth_weekday" else dt.date(y, m, item["day"]))
                 s += dt.timedelta(days=item.get("offset", 0))
-                out.append((s, s + dt.timedelta(days=dur - 1), "rule"))
+                fix = item.get("override", {}).get(s.isoformat())   # 규칙과 다르게 발표된 해 {"계산 날짜": "실제 날짜"}
+                s = D(fix) if fix else s
+                out.append((s, s + dt.timedelta(days=dur - 1), "confirmed" if fix else "rule"))
     elif r == "hist":
         hist = {int(k): (D(v[0]), D(v[1])) for k, v in item.get("hist", {}).items()}
         for s, e in hist.values():
@@ -85,6 +88,30 @@ def dup_of_recurring(ev, s, title):
     return False
 
 
+CLOSED = set()                                     # 한국 휴장일. calendar_base.csv 의 '한국 증시 휴장' 줄에서 채움
+OUT = {"개막": (4, 3), "전날": (1, 1), "당일": (0, 0)}   # 정리 참고일 = 일정에서 몇 거래일 전인지 (개막형 행사는 3~4거래일 전)
+
+
+def back(d, n):
+    """d 에서 n 거래일 앞(n=0 이고 d 가 쉬는 날이면 바로 앞 거래일)"""
+    def shut(x):
+        return x.weekday() > 4 or x.isoformat() in CLOSED
+    while shut(d):
+        d, n = d - dt.timedelta(days=1), max(0, n - 1)
+    while n:
+        d -= dt.timedelta(days=1)
+        n -= not shut(d)
+    return d
+
+
+def mark(x, s):
+    """재료 표시: pick 날짜가 정해진 재료 · kst 한국시간 기준 날짜(현지와 다를 때) · out 정리 참고일 [시작, 끝]"""
+    kst = x.get("kst") or ""
+    out = OUT.get(x.get("out") or "")
+    return {**({"pick": True} if x.get("pick") else {}), **({"kst": kst} if kst else {}),
+            **({"out": [back(D(kst) if kst else s, n).isoformat() for n in out]} if out else {})}
+
+
 def read_csv(path):
     if not path or not Path(path).exists():
         return []
@@ -107,6 +134,10 @@ def main():
     except Exception:
         series = {}
     rec = json.loads(Path(a.recurring).read_text(encoding="utf-8"))
+    for r in read_csv(a.base):
+        if "한국 증시 휴장" in r.get("event", ""):
+            s, e = D(r["date"]), D(r.get("end") or r["date"])
+            CLOSED.update((s + dt.timedelta(days=k)).isoformat() for k in range((e - s).days + 1))
     ev = []
     for it in rec["items"]:
         occ = expand(it, lo, hi)
@@ -115,10 +146,12 @@ def main():
             if e < today:
                 past.append({"start": s.isoformat(), "end": e.isoformat(), "move": index_move(series, s, e)})
         for s, e, st in occ:
+            x = it.get("extra", {}).get(s.isoformat(), {})
             ev.append({"id": it["id"], "date": s.isoformat(), "end": e.isoformat(), "title": it["name"], "cat": it["cat"],
-                       "status": st, "recurring": True, "impact": it.get("impact", ""), "themes": it.get("themes", ""),
-                       "src": it.get("src", ""), "url": it.get("url", ""),
-                       "verified": not it.get("src", "").startswith("기억")})
+                       "status": st, "recurring": True, "impact": x.get("impact") or it.get("impact", ""),
+                       "themes": x.get("themes") or it.get("themes", ""),
+                       "src": x.get("src") or it.get("src", ""), "url": x.get("url") or it.get("url", ""),
+                       "verified": bool(x.get("src")) or not it.get("src", "").startswith("기억"), **mark(x, s)})
         # 반복 일정별 과거 기록은 한 번만 따로 저장(화면 툴팁용)
         it["_past"] = past
     seen = {(x["date"], x["title"]) for x in ev}
@@ -136,11 +169,16 @@ def main():
             if (s.isoformat(), title) in seen or dup_of_recurring(ev, s, title):
                 continue
             kind = r.get("kind", "")
-            cat = "매크로·금리" if kind == "M" else ("종목 일정(악재)" if kind == "-" else "종목·테마 일정")
-            ev.append({"id": "", "date": s.isoformat(), "end": s.isoformat(), "title": title, "cat": cat,
-                       "status": "confirmed" if origin != "candidates" else "candidate", "recurring": False,
-                       "impact": "", "themes": r.get("theme", ""), "code": r.get("code", ""),
-                       "src": r.get("source", ""), "url": r.get("url", ""), "verified": True, "origin": origin})
+            cat = r.get("cat") or ("매크로·금리" if kind == "M" else ("종목 일정(악재)" if kind == "-" else "종목·테마 일정"))
+            try:
+                e = max(s, D(r.get("end") or r["date"]))
+            except ValueError:
+                e = s
+            ev.append({"id": "", "date": s.isoformat(), "end": e.isoformat(), "title": title, "cat": cat,
+                       "status": "candidate" if origin == "candidates" else (r.get("status") or "confirmed"), "recurring": False,
+                       "impact": r.get("impact", ""), "themes": r.get("theme", ""), "code": r.get("code", ""),
+                       "src": r.get("source", ""), "url": r.get("url", ""), "verified": True, "origin": origin,
+                       **mark({**r, "pick": origin == "events" and kind == "+"}, s)})
             seen.add((s.isoformat(), title))
     ev.sort(key=lambda x: (x["date"], x["cat"], x["title"]))
     past = {it["id"]: it["_past"] for it in rec["items"]}

@@ -166,7 +166,7 @@ def run(data, events, d=None):
         evs += [dict(r, src="DART·뉴스 후보") for r in csv.DictReader(open(cc, encoding="utf-8-sig")) if r.get("confidence") == "high" and r.get("kind") != "M"]
     cal = load(data / "calendar" / "calendar.json", {}) or {}
     evs += [{"date": x["date"], "code": "", "theme": x.get("themes", ""), "event": x["title"], "kind": "+", "src": "반복 일정"}
-            for x in cal.get("events", []) if x.get("themes")]
+            for x in cal.get("events", []) if x.get("themes") and x.get("recurring")]   # events.csv·후보는 위에서 이미 넣음
     ev_rows = []
     for e in evs:
         try:

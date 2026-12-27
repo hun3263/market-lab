@@ -85,9 +85,12 @@
     ],
     [
      "2026-11-26"
+    ],
+    [
+     "2027-01-14"
     ]
    ],
-   "src": "한국은행 2026 일정(토스뱅크 정리)",
+   "src": "한국은행 2026 일정(토스뱅크 정리) · 2027-01-14는 이코노미블록 1월 일정",
    "url": "https://www.tossbank.com/articles/baserate2601"
   },
   {
@@ -114,7 +117,10 @@
    "impact": "한국 시간 금요일 밤 21:30~22:30 발표. 다음 거래일 갭",
    "themes": "",
    "src": "규칙(매월 첫째 금요일, 예외 있음 → BLS 확인)",
-   "url": "https://www.bls.gov/schedule/news_release/empsit.htm"
+   "url": "https://www.bls.gov/schedule/news_release/empsit.htm",
+   "override": {
+    "2027-01-01": "2027-01-08"
+   }
   },
   {
    "id": "jackson",
@@ -406,7 +412,17 @@
     "2027-01-11",
     "2027-01-14"
    ],
-   "src": "life-sciences-europe 과거 일정, 2027은 여러 행사 목록 공통"
+   "src": "life-sciences-europe 과거 일정, 2027은 여러 행사 목록 공통",
+   "extra": {
+    "2027-01-11": {
+     "pick": true,
+     "kst": "2027-01-12",
+     "out": "전날",
+     "impact": "기술이전·위탁생산 계약 기대. 국내 5곳(삼성바이오로직스, 셀트리온, 한미약품, 롯데바이오로직스, SK바이오팜)이 공식 발표하고, 삼성바이오로직스와 셀트리온은 현지 12일 오후 차례",
+     "src": "서울경제TV(12/11)",
+     "url": "https://www.sentv.co.kr/article/view/sentv202612110125"
+    }
+   }
   },
   {
    "id": "aacr",
@@ -601,7 +617,17 @@
     "2027-01-06",
     "2027-01-09"
    ],
-   "src": "CTA 일정(showsbee·nordicsemi 등 공통)"
+   "src": "CTA 일정(showsbee·nordicsemi 등 공통)",
+   "extra": {
+    "2027-01-06": {
+     "pick": true,
+     "kst": "2027-01-07",
+     "out": "개막",
+     "impact": "AI·로봇·자율주행·디스플레이. 한국시간 1/7 새벽 개막, 엔비디아 젠슨 황 특별 초청 연설 예정. 12/24 현대오토에버가 기대감으로 10%대 오르는 등 이미 반영되기 시작함",
+     "src": "MTN(12/16) · 위키독스 CES 시각표(11/22)",
+     "url": "https://news.mtn.co.kr/article/2026121610414650209"
+    }
+   }
   },
   {
    "id": "mwc",

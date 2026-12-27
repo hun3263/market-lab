@@ -1,4 +1,17 @@
-date,code,theme,event,kind,source,url
-2026-11-04,,,미국 중간선거 결과 (현지 11/3 투표),M,Monex 2026 일정표,https://info.monex.co.jp/us-stock/basic-guide/knowledge/schedule2026.html
-2026-11-09,,,COP31 기후총회 터키 안탈리아 (11/9~20),M,Monex 2026 일정표,https://info.monex.co.jp/us-stock/basic-guide/knowledge/schedule2026.html
-2026-11-26,,,미국 추수감사절 휴장,M,Monex 2026 일정표,https://info.monex.co.jp/us-stock/basic-guide/knowledge/schedule2026.html
+date,code,theme,event,kind,source,url,end,impact,status,cat,kst,out
+2026-11-04,,,미국 중간선거 결과 (현지 11/3 투표),M,Monex 2026 일정표,https://info.monex.co.jp/us-stock/basic-guide/knowledge/schedule2026.html,,,,,,
+2026-11-09,,,COP31 기후총회 터키 안탈리아 (11/9~20),M,Monex 2026 일정표,https://info.monex.co.jp/us-stock/basic-guide/knowledge/schedule2026.html,,,,,,
+2026-11-26,,,미국 추수감사절 휴장,M,Monex 2026 일정표,https://info.monex.co.jp/us-stock/basic-guide/knowledge/schedule2026.html,,,,,,
+2026-12-28,,,12월 결산 배당주 마지막 매수일,M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,,이날 장이 끝날 때까지 사야 배당을 받을 권리가 생김,,지수·수급,,
+2026-12-29,,,배당락일,M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,,배당 몫만큼 지수와 배당주가 낮게 시작하기 쉬움,,지수·수급,,
+2026-12-30,,,올해 마지막 거래일,M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,,,,지수·수급,,
+2026-12-31,,,한국 증시 휴장 (연말),M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,,,,지수·수급,,
+2027-01-01,,,"한국 증시 휴장 (신정, 미국도 휴장)",M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,,,,지수·수급,,
+2027-01-04,,,"새해 첫 거래일 (10시 개장, 프리마켓 없음)",M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,,끝나는 시각은 평소와 같음,,지수·수급,,
+2027-01-08,,,삼성전자 4분기 잠정실적 (공지 전),M,관례(회사 공시로 확인),,,해마다 분기 첫 달 7~8일쯤 발표해 온 관례로 잡은 날짜. 반도체 실적시즌의 시작,estimated,실적·공시,,
+2027-01-13,,,미국 12월 소비자물가(CPI) 발표 (22:30),M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,,미국 금리 전망과 성장주에 영향. 한국 반영은 다음 날,,,,
+2027-01-18,,,미국 증시 휴장 (마틴 루서 킹 데이),M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,,,,지수·수급,,
+2027-01-18,,,미국 스테이블코인법(GENIUS) 시행,M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,,제도 시행일은 기대가 끝나는 날로 보아 재료에서는 제외. 국내 디지털자산기본법은 1월 처리가 목표이고 날짜는 미정,,정책·외교,,
+2027-01-21,,,한국 4분기 GDP 속보치,M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,,,,,,
+2027-02-08,,,한국 증시 휴장 (설 연휴),M,위키백과 2027년 공휴일 · 대체공휴일 규정,https://en.wikipedia.org/wiki/2027_in_South_Korea,2027-02-09,연휴 앞에는 단기 일정 매매를 정리해 두는 쪽이 원칙,,지수·수급,,
+2027-03-01,,,한국 증시 휴장 (삼일절),M,위키백과 2027년 공휴일,https://en.wikipedia.org/wiki/2027_in_South_Korea,,,,지수·수급,,
