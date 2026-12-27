@@ -1,7 +1,26 @@
 ﻿date,code,theme,event,kind,source,url,confidence,origin
+2026-12-28,,,12월 결산 배당주 마지막 매수일,M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,high,base
 2026-12-28,047050,,포스코인터내셔널 IR 개최,+,DART 기업설명회(IR)개최(안내공시),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261223800121,high,dart
+2026-12-29,,,배당락일,M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,high,base
+2026-12-30,,,올해 마지막 거래일,M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,high,base
+2026-12-30,,,"한국 11월 산업활동동향, D램·낸드 계약가격 발표",M,이투데이 주간증시전망(12/26),https://www.etoday.co.kr/news/view/2665252,high,base
+2026-12-31,,,한국 증시 휴장 (연말),M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,high,base
+2026-12-31,,,미국 12월 FOMC 의사록 공개 (04:00),M,이투데이 주간증시전망(12/26),https://www.etoday.co.kr/news/view/2665252,high,base
+2026-12-31,,,"한국 12월 소비자물가, 중국 12월 PMI",M,이투데이 주간증시전망(12/26),https://www.etoday.co.kr/news/view/2665252,high,base
+2027-01-01,,,"한국 증시 휴장 (신정, 미국도 휴장)",M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,high,base
+2027-01-01,,,한국 12월 수출입 동향,M,이코노미블록 1월 일정(12/24 수정),https://economybloc.com/article/130626/,high,base
+2027-01-02,,,"이재용 회장, CES 앞두고 삼성 사장단 소집…1월 2일 신년 만찬",+,인더스트리뉴스,https://news.google.com/rss/articles/CBMickFVX3lxTE9MdWdSNE1zNTdZRzV5U05PUm5VdVdhWHJIUnlfcDUweGlROGhZRWI3TUJmYi1Ma1Z2ZVVUamV4WmNFY2NwRVN1OUNvejREdDZpMTFMR2NqbHdRY25wZ1RQWEFVTWFXTkV6cGRLUjlKY2tsUQ?oc=5,low,news
+2027-01-04,,,"새해 첫 거래일 (10시 개장, 프리마켓 없음)",M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,high,base
 2027-01-06,105560,,KB금융 IR 개최,+,DART 기업설명회(IR)개최(안내공시),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261224800215,high,dart
 2027-01-07,055550,,신한지주 IR 개최,+,DART 기업설명회(IR)개최(안내공시),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261224800222,high,dart
+2027-01-08,,,삼성전자 4분기 잠정실적 (공지 전),M,관례(회사 공시로 확인),,high,base
 2027-01-09,,,"철도 박람회 '철도박 2027(Tetsudohaku 2027)', 1월 9일부터 3일간 오사카 난코에서 개최",+,www.haveagood-holiday.com,https://news.google.com/rss/articles/CBMiiAFBVV95cUxOWmRQOEtvdm1PUWpEc0FfaVREN19ZY1F4U3RSekZqcE1KRlFVZ1dpMDBWejJmUFZYbU11cEViODlscmZ5bXpuU0lGWHJQbUpXTWFJZ0c2NDItV0gxNkxNQl95eVFJel9sTFNMcFpwVy02djhaY2xxWmFFX01TZk52eXVwbnZ3dGNi?oc=5,low,news
 2027-01-11,,,올해 공모주 청약은 끝…내년 1월 11일 BNK제4호스팩부터 6곳 몰린다,+,CBC뉴스,https://news.google.com/rss/articles/CBMiaEFVX3lxTFBnZlY3NW9hTFMxMHFtRVZodURsbmlGcEVYem1YNzFfVnR1TWxyT2lBSnJOeGhWSmVWWXFCa3lSb3NVcUdKdnFQZVlqMUFjcElQd2pBeVRYZk0wbHR4ZlNIajZYSTBNeWdh?oc=5,low,news
+2027-01-13,,,미국 12월 소비자물가(CPI) 발표 (22:30),M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,high,base
+2027-01-14,,,미국 12월 생산자물가(PPI) 발표 (22:30),M,이코노미블록 1월 일정(12/24 수정),https://economybloc.com/article/130626/,high,base
 2027-01-14,,,"코스피200 옵션 만기(둘째 목요일, 휴일 확인)",M,계산,,mid,calc
+2027-01-18,,,미국 증시 휴장 (마틴 루서 킹 데이),M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,high,base
+2027-01-18,,,미국 스테이블코인법(GENIUS) 시행,M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,high,base
+2027-01-18,,,세계경제포럼(다보스포럼) 연차총회,M,이코노미블록 1월 일정(12/24 수정),https://economybloc.com/article/130626/,high,base
+2027-01-21,,,한국 4분기 GDP 속보치,M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,high,base
+2027-01-22,,,일본은행 금리 결정,M,이코노미블록 1월 일정(12/24 수정),https://economybloc.com/article/130626/,high,base
