@@ -286,3 +286,7 @@ if __name__ == "__main__":
         raise SystemExit
     now = dt.datetime.fromisoformat(a.now).replace(tzinfo=KST) if a.now else None
     run(a.edition, a.out_dir, a.mock, now)
+    try:                                        # 🔍 검색 색인에 새 뉴스 제목 반영(실패해도 뉴스 저장에는 영향 없음)
+        __import__("search_index").main(a.out_dir)
+    except Exception as e:
+        print(f"[경고] 검색 색인 갱신 실패: {type(e).__name__}")

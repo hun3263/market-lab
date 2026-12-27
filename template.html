@@ -331,8 +331,10 @@ function chartHover(c, e) {
   const gi = s0 + i;
   const sg = sp._seg && sp._seg[gi];   // 주·월·연봉이면 그 봉에 들어간 기간을 보여줌
   let h = `<b>${sp.tf === 'n' ? `${esc(sp.x[gi])} · ${sp.iv}분봉${sp.tz === 'ET' ? ' (미국 동부)' : ''}` : sg ? `${esc(sg[0])} ~ ${esc(String(sg[1]).slice(5))} (${TF[sp.tf]}봉)` : esc(sp.xfmt ? sp.xfmt(sp.x[gi]) : sp.x[gi])}</b>`;
-  const oh = sp.ohlc && sp.ohlc[gi], pc = gi > 0 ? sp.series[0].v[gi - 1] : null;
+  const rg = !sg && sp.tf !== 'n' && sp.reg, r0 = rg && rg[gi];   // 정규장(15:30) 종가. 일봉에서만. 전날 값이 있으면 등락률도 그 값(=기준가) 기준
+  const oh = sp.ohlc && sp.ohlc[gi], pc = gi > 0 ? (rg && rg[gi - 1]) || sp.series[0].v[gi - 1] : null;
   if (oh) h += `<br>시 ${sp.fmt(oh[0])} · 고 ${sp.fmt(oh[1])} · 저 ${sp.fmt(oh[2])}<br>종 <b>${sp.fmt(oh[3])}</b>${pc ? ` ${pctn((oh[3] / pc - 1) * 100)}` : ''}`;
+  if (oh && r0 && r0 !== oh[3]) h += `<br>15:30 종가 <b>${sp.fmt(r0)}</b>${pc ? ` ${pctn((r0 / pc - 1) * 100)}` : ''} · 저녁 ${pctn((oh[3] / r0 - 1) * 100)}`;
   sp.series.forEach((s, k) => { const v = s.v[gi]; if (oh && k === 0) return; if (v != null) h += `<br><i style="background:${typeof s.color === 'function' ? s.color(v) : s.color}"></i>${esc(s.name)} <b>${sp.fmt(v)}</b>`; });
   (sp._ma || []).forEach(m => { const v = m.v[gi]; if (v != null) h += `<br><i style="background:${MA_COL[m.p]}"></i>${m.p}${TF_MA[sp.tf || 'd']} 평균 ${sp.fmt(v)}`; });
   if (sp.vol && sp.vol[gi] != null) h += `<br>${esc(sp.volName || '거래대금')} ${(sp.volFmt || won0)(sp.vol[gi])}`;
@@ -1105,6 +1107,7 @@ function rerenderBlock(k) { const el = $('blk-' + k); if (el && BLOCK[k]) el.inn
 async function render() {
   const hs = decodeURIComponent(location.hash.slice(1)), isNews = hs.startsWith('news');
   if (hs.startsWith('cal')) return calendarPage();
+  if (hs.startsWith('find')) return findPage();
   if (hs.startsWith('watch')) return watchPage();
   if (hs.startsWith('memo')) return memoPage();
   const want = isNews ? hs.slice(5) : hs;
@@ -1115,7 +1118,7 @@ async function render() {
   if (!isNews && !want && d && !d.market) d = mkt(d) || d;
   const md = d && d.market ? d : mkt(d);
   const mode = isNews || (d && !d.market) ? 'news' : 'market';
-  $('nav').innerHTML = `<div class="topnav"><a href="#${esc(md ? md.date : '')}" class="${mode === 'market' ? 'on' : ''}">📊 시황</a><a href="#news-${esc(d ? d.date : '')}" class="${mode === 'news' ? 'on' : ''}">📰 뉴스</a><a href="#cal">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo">📝 메모</a></div>` +
+  $('nav').innerHTML = `<div class="topnav"><a href="#${esc(md ? md.date : '')}" class="${mode === 'market' ? 'on' : ''}">📊 시황</a><a href="#news-${esc(d ? d.date : '')}" class="${mode === 'news' ? 'on' : ''}">📰 뉴스</a><a href="#cal">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo">📝 메모</a><a href="#find">🔍 검색</a></div>` +
     (mode === 'news' ? DAYS.filter(x => L(x.news).length) : DAYS).map(x => mode === 'news'
       ? `<a href="#news-${esc(x.date)}" class="${d && x.date === d.date ? 'on' : ''}">${esc(x.date)}<small>${L(x.news).map(k => (ED[k] || [k])[0]).join(' · ')}</small></a>`
       : `<a href="#${esc(x.date)}" class="${d && x.date === d.date ? 'on' : ''}">${esc(x.date)}${x.market ? '' : ' <span style="font-size:10px">📰</span>'}<small>${esc(x.headline)}</small><small>💬 ${load('memo_' + x.date).length}</small></a>`).join('');
@@ -1228,9 +1231,9 @@ function priceChart(info) {
   const p = L(info.prices); if (p.length < 2) return '<p class="mut">주가 자료 없음 — 위의 네이버 차트 버튼으로 확인하세요.</p>';
   const byDate = {}; L(info.appear).forEach(a => (byDate[a.date] = byDate[a.date] || []).push(a));
   return chart({ type: 'line', title: `${info.name} 종가(수정주가)`, x: p.map(r => r[0]), series: [{ name: '종가', color: 'var(--s1)', v: p.map(r => r[1]) }], draw: info.code ? 'stk:' + info.code : null, minKey: info.code,
-    ohlc: p.map(r => r.length >= 6 ? ohlcRow(r[5], r[3], r[4], r[1]) : null), vol: p.map(r => r[2] || null), volName: '거래대금',
+    ohlc: p.map(r => r.length >= 6 ? ohlcRow(r[5], r[3], r[4], r[1]) : null), vol: p.map(r => r[2] || null), volName: '거래대금', reg: p.some(r => r[6]) ? p.map(r => r[6] || null) : null,
     fmt: v => Math.round(v).toLocaleString(), pan: true, range: Math.min(250, p.length), ma: [20, 60], marks: i => byDate[p[i][0]] ? (String(byDate[p[i][0]][0].price).startsWith('-') ? 'var(--dn)' : 'var(--up)') : null, extra: i => (byDate[p[i][0]] ? '<br>' + byDate[p[i][0]].map(z => `★ ${esc(z.label)} ${esc(z.price)}`).join('<br>') : '') }, CW(), 220)
-    + `<p class="mut">점 = 이 사이트 목록에 등장한 날(빨강 상승·파랑 하락). 마우스를 올리면 그날 종가·거래대금·등장 목록.</p>`;
+    + `<p class="mut">점 = 이 사이트 목록에 등장한 날(빨강 상승·파랑 하락). 마우스를 올리면 그날 종가·거래대금·등장 목록.${p.some(r => r[6]) ? ' 2026-09-14부터 일봉 종가는 저녁 8시까지의 마지막 가격이라, 15:30 종가와 저녁 변동을 따로 보여줍니다(그날 15:30 종가는 다음 거래일부터).' : ''}</p>`;
 }
 function heatRow(code) { const r = HEAT && HEAT.rows.find(x => x[0] === code); if (!r) return null; const ci = k => { const i = L(HEAT.cols).indexOf(k); return i >= 0 ? r[i] : null; };
   return { per: r[6], pbr: r[7], roe: r[8], rs: r[9], sector: r[3], cap: r[4] * 1e8, market: r[2], name: r[1], price: r[10], pct: r[5], r3: r[12], r12: r[13], ttmPer: ci('ttmPer'), annPer: ci('annPer'), finPeriod: ci('finPeriod') }; }
@@ -1372,7 +1375,7 @@ function calDraw() {
     for (let k = 0; k < 14; k++) {
       const d = addD(mon, k), ds = ymd(d), evs = calEvents(ds, ds);
       if (k === 7) h += '<h3 style="margin-top:14px">다음 주</h3>';
-      h += `<div class="crow ${ds === today ? 'today' : ''} ${d.getUTCDay() % 6 === 0 ? 'wkend' : ''}"><div class="cday">${ds.slice(5)} (${WD[d.getUTCDay()]})</div><div class="cevs">${evs.map(e => calChip(e, true)).join('') || '<span class="mut">-</span>'}</div></div>`;
+      h += `<div class="crow ${ds === today ? 'today' : ''} ${d.getUTCDay() % 6 === 0 ? 'wkend' : ''}"><div class="cday">${ds.slice(5)} (${WD[d.getUTCDay()]})</div><div class="cevs">${evs.map(e => calChip(e, true)).join('') || (thWeek(ds) ? '' : '<span class="mut">-</span>')}${thWeek(ds)}</div></div>`;
     }
     h = `<h3>${ymd(mon)} 주</h3>` + h;
   } else if (v === 'month') {
@@ -1380,7 +1383,7 @@ function calDraw() {
     h += `<h3>${y}년 ${m + 1}월</h3><div class="cgrid">` + WD.map(w => `<div class="chead">${w}</div>`).join('');
     for (let k = 0; k < 42; k++) {
       const d = addD(start, k), ds = ymd(d), evs = calEvents(ds, ds).filter(e => e.date === ds || ds === ymd(first) && e.date < ds);
-      h += `<div class="ccell ${d.getUTCMonth() !== m ? 'other' : ''} ${ds === today ? 'today' : ''}"><div class="cnum">${d.getUTCDate()}</div>${evs.map(e => calChip(e, true)).join('')}</div>`;
+      h += `<div class="ccell ${d.getUTCMonth() !== m ? 'other' : ''} ${ds === today ? 'today' : ''}"><div class="cnum">${d.getUTCDate()}</div>${evs.map(e => calChip(e, true)).join('')}${thMonth(ds)}</div>`;
     }
     h += '</div><p class="mut">여러 날 이어지는 일정은 시작일에만 표시합니다.</p>';
   } else {
@@ -1389,7 +1392,7 @@ function calDraw() {
     for (let k = 0; k < n; k++) {
       const s = new Date(Date.UTC(y0, m0 + k, 1)), e = new Date(Date.UTC(y0, m0 + k + 1, 0)), evs = calEvents(ymd(s), ymd(e)).filter(x => x.date >= ymd(s));
       const big = evs.filter(x => !['코스피200 옵션 만기', '미국 고용지표(비농업)'].includes(x.title));
-      h += `<div class="card"><h4>${s.getUTCFullYear()}.${s.getUTCMonth() + 1}월 <small class="mut">${big.length}건</small></h4>${big.map(x => calChip(x)).join('') || '<span class="mut">-</span>'}</div>`;
+      h += `<div class="card"><h4>${s.getUTCFullYear()}.${s.getUTCMonth() + 1}월 <small class="mut">${big.length}건</small></h4>${thSum(ymd(s), ymd(e))}${big.map(x => calChip(x)).join('') || '<span class="mut">-</span>'}</div>`;
     }
     h += '</div><p class="mut">반기·연간 보기에서는 매달 반복되는 옵션 만기·미국 고용지표를 뺐습니다(주간·월간에서 표시).</p>';
   }
@@ -1419,9 +1422,100 @@ async function weekCard() {
     ${fold('src', `출처 ${L(w.sources).length}곳`, `<p style="font-size:12px;line-height:1.8">${L(w.sources).filter(x => /^https?:\/\//.test(x.url)).map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)} ${esc(x.date)}</a>`).join(' · ')}</p>`)}
     <p class="mut" style="margin:8px 0 0">매주 일요일 저녁 Claude가 정리합니다. 투자 판단 자료가 아니라 기록용 요약입니다.</p></section>`;
 }
+/* ── 🔥 그날의 테마 (data/calendar/themes.json, theme_log.py) : 일정 탭 날짜 칸 + 눌러서 1·2등주·이유·지난 등장 ── */
+const TH = { data: null, days: [], idx: {} };
+async function thLoad() {
+  if (TH.data) return TH.data; TH.data = await getJ('calendar/themes.json') || { days: {}, kw: {} };
+  TH.days = Object.keys(TH.data.days).sort(); TH.idx = {};
+  TH.days.forEach((d, i) => L(TH.data.days[d].t).forEach(t => (TH.idx[t.n] = TH.idx[t.n] || []).push([i, t])));
+  return TH.data;
+}
+const thShort = n => ({ 'AI 소프트웨어·서비스': 'AI', '신재생에너지': '신재생', '스테이블코인·결제': '코인', '희토류·희소금속': '희토류' })[n] || n.split('·')[0];
+const thOn = ds => TH.data && TH.data.days[ds] ? L(TH.data.days[ds].t) : [];
+function thSeen(n, ds) {   // 그날 기준 지난 등장: 거래일 간격, 연속일, 최근 20거래일 횟수. 첫 기록이면 prev 없음
+  const i = TH.days.indexOf(ds), a = L(TH.idx[n]).filter(x => x[0] <= i), p = a.length > 1 ? a[a.length - 2] : null;
+  let run = 1; for (let k = a.length - 1; k > 0 && a[k][0] - a[k - 1][0] === 1; k--) run++;
+  return { prev: p && { d: TH.days[p[0]], gap: i - p[0], t: p[1] }, run, c20: a.filter(x => x[0] > i - 20).length, all: a.length, i };
+}
+function thAgo(n, ds) { const s = thSeen(n, ds); return n === '신규상장' ? '' : !s.prev ? `<span class="thnew">기록 후 첫 등장</span>` : s.run > 1 ? `<span class="thrun">${s.run}거래일 연속</span>` : `지난 등장 ${s.prev.d.slice(5).replace('-', '/')} (${s.prev.gap}거래일 전)`; }
+const thTag = t => (t.grp ? '<span class="thg">집단 상승</span>' : '') + (t.lim ? `<span class="thg">상한가 ${t.lim}</span>` : '');
+const thLead = (m, i) => m ? `<span class="thm"><i>${i + 1}</i>${esc(m[1])} ${pctn(m[2])}</span>` : '';
+function thCard(t, ds) { const w = L(t.why)[0];
+  return `<button class="thc" onclick="themeOpen('${esc(t.n)}','${ds}')"><b>🔥 ${esc(t.n)}</b> ${thTag(t)}<br>${t.m.slice(0, 2).map(thLead).join(' ')}${w ? `<br><span class="thw">${esc(mcut(w.t.replace(/^\s*[\[(【][^\])】]*[\])】]\s*/, ''), 54))}</span>` : ''}<br><small class="mut">${thAgo(t.n, ds)}</small></button>`; }
+function thWeek(ds) { const a = thOn(ds); if (!a.length || CAL.off['🔥']) return '';
+  return `<div class="thbox">${a.slice(0, 3).map(t => thCard(t, ds)).join('')}</div>${a.length > 3 ? `<button class="seg1" onclick="themeDay('${ds}')">그날 테마 ${a.length}개 모두 보기</button>` : ''}`; }
+function thMonth(ds) { const a = thOn(ds), n = innerWidth < 760 ? 2 : 3; if (!a.length || CAL.off['🔥']) return '';
+  return a.slice(0, n).map(t => `<button class="cev the" onclick="themeOpen('${esc(t.n)}','${ds}')" title="${esc(t.n)} · ${esc(t.m.slice(0, 2).map(m => m[1]).join(', '))}"><b>${esc(thShort(t.n))}</b> <span class="thl">${esc(t.m[0][1])}</span></button>`).join('') + (a.length > n ? `<button class="seg1" onclick="themeDay('${ds}')">+${a.length - n}</button>` : ''); }
+function thSum(a, b) { if (CAL.off['🔥'] || !TH.data) return ''; const c = {}; TH.days.filter(d => d >= a && d <= b).forEach(d => thOn(d).forEach(t => { if (t.n !== '신규상장') (c[t.n] = c[t.n] || []).push(d); }));
+  const r = Object.entries(c).sort((x, y) => y[1].length - x[1].length).slice(0, 5); if (!r.length) return '';
+  return `<div class="thsum">🔥 자주 나온 테마 ${r.map(([n, d]) => `<button class="seg1" onclick="themeOpen('${esc(n)}','${d[d.length - 1]}')">${esc(n)} ${d.length}일</button>`).join('')}</div>`; }
+const THN = '그날 +5% 이상 오른 종목을 대표 종목과 기사 제목의 말로 묶은 자동 분류라 틀릴 수 있습니다. 등수는 상위 목록(상승률 상위는 거래대금 500억 이상)에 든 종목의 등락률 순, 그 밖의 종목은 뒤에 붙입니다. 등락률은 저녁 8시 기준. 매수 신호가 아닙니다.';
+function themeDay(ds) { openModal(`<h2>🔥 ${esc(ds)} 형성된 테마</h2><div class="thbox">${thOn(ds).map(t => thCard(t, ds)).join('')}</div><p class="mut">${THN}</p>`); }
+function thStock(code) { MSTACK.push($('mbody').innerHTML); history.pushState({ m: MSTACK.length + 1 }, ''); openStock(code); }   // 테마 창 위에 종목 창을 쌓음(뒤로가기 = 테마로)
+function thEvents(n) {   // 이 테마와 이어지는 앞으로의 일정(지표·만기처럼 시장 전체 일정은 제외)
+  if (!CAL.data) return []; const skip = ['매크로·금리', '지수·수급', '계절성·세제', '실적·공시', '관심·희석', MCAT], kw = L((TH.data.kw || {})[n]).concat(n.split('·')).map(w => w.replace(/\s/g, '')).filter(w => w.length > 2 || /^[가-힣]{2}$/.test(w));
+  return CAL.data.events.map((e, i) => [e, i]).filter(([e]) => !e.private && !skip.includes(e.cat) && e.end >= CAL.data.today && kw.some(w => (e.title + ' ' + (e.themes || '')).replace(/\s/g, '').includes(w))).slice(0, 6); }
+function themeOpen(n, ds) {
+  const t = thOn(ds).find(x => x.n === n); if (!t) return; const s = thSeen(n, ds), hist = L(TH.idx[n]).slice().reverse(), last = TH.days.length - 1, gaps = hist.map((x, k) => k ? hist[k - 1][0] - x[0] : 0).slice(1), ev = thEvents(n);
+  const lead = (m, k) => m ? `${esc(m[1])} <small>${pctn(m[2])}</small>` : '-';
+  openModal(`<h2>🔥 ${esc(n)}</h2><p style="margin:4px 0"><b>${esc(ds)}</b> · ${t.k}종목 상승 ${thTag(t)}</p>
+    ${n === '신규상장' ? '' : `<div class="kv" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))"><div><small>지난 등장</small><b>${s.prev ? esc(s.prev.d.slice(5).replace('-', '/')) : '없음'}</b><small>${s.prev ? s.prev.gap + '거래일 전' : '기록 후 첫 등장'}</small></div><div><small>이어진 날</small><b>${s.run}일째</b><small>연속 거래일</small></div><div><small>최근 20거래일</small><b>${s.c20}번</b><small>이날 포함</small></div><div><small>전체 기록</small><b>${hist.length}번</b><small>${TH.days.length}거래일 중</small></div></div>`}
+    <h3>이날의 종목</h3>${tbl(['순위', '종목', '등락률', '거래대금'], t.m.map((m, i) => [m[3] ? (i < 2 ? `<b>${i + 1}등주</b>` : i + 1) : '<span class="mut">그 밖</span>', `<button class="stk" onclick="thStock('${esc(m[0])}')">${esc(m[1])}</button>${m[2] >= 29.5 && m[2] <= 30.5 ? ' <span class="thg">상한가</span>' : ''}`, pctn(m[2]), m[3] ? won0(m[3] * 1e8) : '<span class="mut">-</span>']))}
+    <h3>오른 이유(기사 제목)</h3>${L(t.why).length ? `<ul class="news">${t.why.map(w => `<li><b>${esc(w.n)}</b> ${w.u ? `<a href="${esc(w.u)}" target="_blank" rel="noopener">${esc(w.t)}</a>` : esc(w.t)} <small class="mut">${esc(w.s)}</small></li>`).join('')}</ul>` : '<p class="mut">이유가 적힌 기사를 찾지 못했습니다.</p>'}
+    ${ev.length ? `<h3>이 테마와 이어지는 앞으로의 일정</h3>${ev.map(([e, i]) => `<button class="cev" style="border-left:3px solid ${CAT_COL[e.cat] || '#334155'}" onclick="thEv(${i})"><small class="mut">${esc(e.date.slice(5))}${e.end !== e.date ? '~' + esc(e.end.slice(5)) : ''}</small> ${esc(e.title)}</button>`).join('')}` : ''}
+    ${hist.length > 1 && n !== '신규상장' ? `<h3>등장 기록 ${hist.length}번 <small class="mut">평균 ${(gaps.reduce((a, b) => a + b, 0) / gaps.length).toFixed(1)}거래일 간격</small></h3>` + tbl(['날짜', '1등주', '2등주'], hist.map(([i, x]) => { const d = TH.days[i]; return [`<button class="stk" onclick="themeOpen('${esc(n)}','${d}')">${esc(d.slice(5).replace('-', '/'))}</button>${d === ds ? ' <small>◀ 지금</small>' : ''}<br><small class="mut">${i === last ? '가장 최근' : last - i + '거래일 전'}</small>`, lead(x.m[0]), lead(x.m[1])]; })) : ''}
+    <p class="mut">기록은 ${esc(TH.days[0])}부터입니다. ${THN}</p>`);
+}
+function thEv(i) { MSTACK.push($('mbody').innerHTML); history.pushState({ m: MSTACK.length + 1 }, ''); calOpen(i); }
+/* ── 🔍 검색 (#find, data/calendar/search.json + themes.json + calendar.json) : 종목·테마·일정·이유 기사·뉴스. 검색어는 이 기기 밖으로 나가지 않음 ── */
+const FD = { q: '', more: {}, ix: null };
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const nq = s => String(s ?? '').toLowerCase().replace(/\s/g, '');
+const cho = s => [...String(s)].map(c => { const k = c.charCodeAt(0) - 0xAC00; return k >= 0 && k < 11172 ? CHO[Math.floor(k / 588)] : c.toLowerCase(); }).join('').replace(/\s/g, '');
+function fdMark(s, ws) { const t = String(s ?? ''), w = ws.filter(x => x && !/^[ㄱ-ㅎ]+$/.test(x)).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); if (!w.length) return esc(t);
+  return t.split(new RegExp('(' + w.join('|') + ')', 'gi')).map((p, i) => i % 2 ? `<mark>${esc(p)}</mark>` : esc(p)).join(''); }
+async function findPage() {
+  $('nav').innerHTML = `<div class="topnav"><a href="#">📊 시황</a><a href="#news">📰 뉴스</a><a href="#cal">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo">📝 메모</a><a href="#find" class="on">🔍 검색</a></div>`;
+  FD.q = decodeURIComponent(location.hash.slice(1)).slice(5); FD.more = {};
+  $('view').innerHTML = `<style>${TH_CSS}</style><h1>🔍 검색</h1><section><input id="fq" type="search" autocomplete="off" enterkeyhint="search" placeholder="종목 · 테마 · 일정 · 뉴스 (초성도 가능: ㅅㅅㅈㅈ)" value="${esc(FD.q)}" aria-label="검색어" style="width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px"><div id="fres"><p class="mut">자료를 불러오는 중…</p></div></section>`;
+  const el = $('fq'); let h; el.oninput = () => { clearTimeout(h); h = setTimeout(() => { FD.q = el.value; FD.more = {}; history.replaceState(history.state, '', '#find' + (FD.q.trim() ? '-' + encodeURIComponent(FD.q.trim()) : '')); fdDraw(); }, 130); };
+  el.onkeydown = e => { if (e.key === 'Enter') el.blur(); }; if (innerWidth >= 760 || !FD.q) el.focus();
+  const [ix, , cal] = await Promise.all([getJ('calendar/search.json'), thLoad(), CAL.data || getJ('calendar/calendar.json')]);
+  FD.ix = ix || { stocks: [], why: [], news: [] }; if (!CAL.data && cal) { CAL.data = cal; calMergePrivate(); } if ($('fres')) fdDraw();
+}
+function fdGo(q) { $('fq').value = q; $('fq').oninput(); }
+function fdDraw() {
+  const box = $('fres'); if (!box || !FD.ix) return; const raw = FD.q.trim(), ws = raw.split(/\s+/).filter(Boolean), qs = ws.map(nq), one = nq(raw), ch = /^[ㄱ-ㅎ]+$/.test(one);
+  if (!raw) { const d = TH.days[TH.days.length - 1], c = x => `<button class="tab" onclick="fdGo('${esc(x)}')">${esc(x)}</button>`;
+    box.innerHTML = d ? `<h3>${esc(d.slice(5).replace('-', '/'))}에 형성된 테마</h3><div class="tabs">${thOn(d).filter(t => t.n !== '신규상장').map(t => c(t.n)).join('')}</div><h3>그날 1등주</h3><div class="tabs">${[...new Set(thOn(d).map(t => t.m[0][1]))].map(c).join('')}</div>` : ''; return; }
+  const has = s => { const t = nq(s); return qs.every(q => t.includes(q)); }, hasC = s => ch ? cho(s).includes(one) : has(s);
+  const th = Object.keys(TH.idx).filter(n => n !== '신규상장' && (hasC(n) || !ch && L((TH.data.kw || {})[n]).some(k => nq(k).includes(one) && one.length > 1)));
+  const near = {}; TH.days.forEach(d => thOn(d).forEach(t => t.m.forEach((m, i) => { near[m[0]] = [t.n, d, i, m[3]]; })));
+  const rank = s => { const n = nq(s[1]), c = cho(s[1]); return s[0] === one || n === one ? 0 : n.startsWith(one) || ch && c.startsWith(one) ? 1 : 2; };
+  const stk = FD.ix.stocks.filter(s => hasC(s[1]) || /^\w+$/.test(one) && nq(s[0]).startsWith(one)).sort((a, b) => rank(a) - rank(b) || b[3] - a[3]);
+  const T0 = CAL.data ? CAL.data.today : '', ev = !CAL.data || ch ? [] : CAL.data.events.map((e, i) => [e, i]).filter(([e]) => has(e.title + ' ' + (e.themes || '') + ' ' + (e.impact || '') + ' ' + e.date)).sort(([a], [b]) => (a.end < T0) - (b.end < T0) || (a.end < T0 ? (a.date < b.date ? 1 : -1) : (a.date > b.date ? 1 : -1)));
+  const why = ch ? [] : FD.ix.why.filter(r => has(r[2] + ' ' + r[4])), nw = ch ? [] : FD.ix.news.filter(r => has(r[1]));
+  const grp = (k, t, a, f, n = 6) => { if (!a.length) return ''; const m = FD.more[k] || n; return `<h3>${t} <small class="mut">${a.length.toLocaleString()}건</small></h3>${a.slice(0, m).map(f).join('')}${a.length > m ? `<button class="seg1" onclick="FD.more['${k}']=${m + 30};fdDraw()">더 보기 (${(a.length - m).toLocaleString()}건 남음)</button>` : ''}`; };
+  const md = d => esc(d.slice(2).replace(/-/g, '.'));
+  box.innerHTML = grp('s', '종목', stk, s => { const x = near[s[0]]; return `<button class="cev" onclick="openStock('${esc(s[0])}')"><b>${fdMark(s[1], ws)}</b> <small class="mut">${esc(s[0])} · ${esc(s[2])}${s[3] ? ` · 상위 목록 ${s[3]}일, 최근 ${md(s[4])}` : ''}</small>${x ? `<br><small>🔥 ${esc(x[0])} ${md(x[1])}${x[3] && x[2] < 2 ? ` ${x[2] + 1}등주` : ''}</small>` : ''}</button>`; })
+    + grp('t', '테마', th, n => { const a = TH.idx[n], [i, t] = a[a.length - 1], d = TH.days[i]; return `<button class="cev the" onclick="themeOpen('${esc(n)}','${d}')"><b>🔥 ${fdMark(n, ws)}</b> <small class="mut">최근 ${md(d)} · ${TH.days.length}거래일 중 ${a.length}번</small><br><small>${t.m.slice(0, 2).map((m, k) => `${k + 1}등주 ${esc(m[1])} ${pctn(m[2])}`).join(' · ')}</small></button>`; })
+    + grp('e', '일정', ev, ([e, i]) => `<button class="cev" style="border-left:3px solid ${CAT_COL[e.cat] || '#334155'}${e.end < T0 ? ';opacity:.6' : ''}" onclick="calOpen(${i})"><small class="mut">${md(e.date)}${e.end !== e.date ? '~' + md(e.end) : ''}${e.end < T0 ? ' 지남' : ''}</small> ${fdMark(e.title, ws)}</button>`)
+    + grp('w', '오른·내린 이유', why, r => `<button class="cev" onclick="openStock('${esc(r[1])}')"><small class="mut">${md(r[0])}</small> <b>${fdMark(r[2], ws)}</b> ${pct(r[3])}<br><small>${fdMark(r[4], ws)}</small></button>`)
+    + grp('n', '뉴스 제목', nw, r => `<a class="cev" data-nd="${esc(r[0])}" data-nt="${esc(r[1])}" href="#news-${esc(r[0])}" style="text-decoration:none"><small class="mut">${md(r[0])}</small> ${fdMark(r[1], ws)} <small class="mut">${esc(r[2])}</small></a>`, 10)
+    || `<p class="mut">'${esc(raw)}'에 맞는 자료가 없습니다. 종목은 이 사이트의 상위 목록에 한 번이라도 올랐거나 시가총액 상위 300위 안인 ${FD.ix.stocks.length}개만 찾습니다.</p>`;
+  fdLinks();
+}
+async function fdLinks() {   // 화면에 보이는 뉴스만 그날 파일을 받아 원문 주소를 붙임(못 찾으면 그날 뉴스 탭으로)
+  const as = [...document.querySelectorAll('#fres a[data-nd]')], by = {}; as.forEach(a => (by[a.dataset.nd] = by[a.dataset.nd] || []).push(a));
+  for (const d of Object.keys(by)) { const j = await getJ(`news/${d}.json`); if (!j) continue; const u = {}; Object.values(j.editions || {}).forEach(e => L(e.categories).forEach(c => L(c.items).forEach(x => { u[x.t] = u[x.t] || x.u; })));
+    by[d].forEach(a => { const h = u[a.dataset.nt]; if (h && /^https?:/.test(h)) { a.href = h; a.target = '_blank'; a.rel = 'noopener'; } }); } }
+document.addEventListener('keydown', e => { if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && $('modal').style.display !== 'block') { e.preventDefault(); if ($('fq')) $('fq').focus(); else location.hash = 'find'; } });
+const TH_CSS = `@media(max-width:759px){.ccell .thl{display:none}.ccell .the{padding:2px 4px}.ccell .seg1{padding:1px 6px;font-size:11px}}.thbox{display:grid;align-items:start;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;margin:4px 0}.thc{display:block;text-align:left;border:1px solid #fecaca;border-left:3px solid #dc2626;border-radius:6px;background:#fffafa;color:#0f172a;font-weight:400;padding:5px 8px;font-size:12.5px;line-height:1.5;cursor:pointer}.thw{color:#475569}.thm{white-space:nowrap;margin-right:6px}.thm i{font-style:normal;font-size:10.5px;font-weight:700;color:#fff;background:#dc2626;border-radius:4px;padding:0 4px;margin-right:3px}.thm+.thm i{background:#64748b}
+.thg{display:inline-block;font-size:10.5px;font-weight:700;color:#b91c1c;border:1px solid #fca5a5;border-radius:4px;padding:0 4px;margin-left:3px;white-space:nowrap}.thnew{color:#0e7490;font-weight:700}.thrun{color:#b45309;font-weight:700}.seg1{background:#fff;color:#334155;border:1px solid #cbd5e1;padding:2px 9px;font-size:12px;border-radius:999px;margin:3px 4px 3px 0}.thsum{margin:0 0 6px;font-size:12px}
+.cev{display:block;width:100%;box-sizing:border-box;text-align:left;border:1px solid var(--line);border-radius:6px;background:#fff;color:#0f172a;font-weight:400;padding:5px 8px;margin:3px 0;font-size:13px;line-height:1.5;cursor:pointer}.the{border-left:3px solid #dc2626;background:#fffafa}.thl{color:#475569}mark{background:#fef08a;color:inherit;padding:0 1px}`;
 async function calendarPage() {
-  $('nav').innerHTML = `<div class="topnav"><a href="#">📊 시황</a><a href="#news">📰 뉴스</a><a href="#cal" class="on">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo">📝 메모</a></div>`;
-  CAL.data = CAL.data || await getJ('calendar/calendar.json');
+  $('nav').innerHTML = `<div class="topnav"><a href="#">📊 시황</a><a href="#news">📰 뉴스</a><a href="#cal" class="on">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo">📝 메모</a><a href="#find">🔍 검색</a></div>`;
+  CAL.data = CAL.data || await getJ('calendar/calendar.json'); await thLoad();
   if (!CAL.data) { $('view').innerHTML = sec('🗓 증시 일정', '<p class="mut">아직 일정 파일이 없습니다. 서버에서 calendar_build.py 가 한 번 실행되면 나타납니다.</p>'); return; }
   CAL.base = CAL.base || pD(CAL.data.today);
   calMergePrivate();
@@ -1429,12 +1523,12 @@ async function calendarPage() {
   $('view').innerHTML = `<h1>🗓 증시 일정 <small class="mut">갱신 ${esc(CAL.data.generated)}</small></h1><div id="wkbox"></div>
     <section style="padding:10px 14px">${WATCH.data || MEMO.data ? `<b>🔓 관심종목 CB·BW·EB·유상증자 일정 ${L(WATCH.data && WATCH.data.cal).length}건 표시 중</b> <small class="mut">(보라색 '관심·희석')</small> <button class="tab" onclick="watchLock('cal')">🔒 잠그기</button>` : lockForm('관심종목 CB·BW·유증 일정과 💬 내 메모·🤖 Claude 답변은 비밀번호로 잠겨 있습니다', 'cal')}<div id="mcalst" class="mut" style="margin-top:6px"></div></section>
     <style>.cev{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:6px;background:#fff;color:#0f172a;font-weight:400;padding:3px 6px;margin:2px 0;font-size:12.5px;cursor:pointer}.cev i{white-space:nowrap;font-style:normal;font-size:10.5px;color:#64748b;border:1px solid #cbd5e1;border-radius:4px;padding:0 3px}
-    .crow{display:flex;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}.crow.today{background:#fff7ed}.crow.wkend .cday{color:#94a3b8}.cday{width:92px;flex:none;font-weight:700;font-size:13px}.cevs{flex:1}
+    .crow{display:flex;gap:10px;border-bottom:1px solid var(--line);padding:6px 0}.crow.today{background:#fff7ed}.crow.wkend .cday{color:#94a3b8}.cday{width:92px;flex:none;font-weight:700;font-size:13px}.cevs{flex:1;min-width:0}
     .cgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.chead{text-align:center;font-weight:700;font-size:12px}.ccell{border:1px solid var(--line);border-radius:6px;min-height:84px;padding:3px}.ccell.other{opacity:.45}.ccell.today{outline:2px solid var(--accent)}.cnum{font-size:11px;color:#64748b}
-    .cmonths{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}</style>
+    .cmonths{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}.ccell .the{font-size:11.5px;overflow:hidden}${TH_CSS.replace(/\.cev\{[^}]*\}/, '')}</style>
     <div class="tabs">${[['week', '주간'], ['month', '월간'], ['half', '반기'], ['year', '연간']].map(([k, t]) => `<button class="tab ${CAL.view === k ? 'on' : ''}" onclick="CAL.view='${k}';calendarPage()">${t}</button>`).join('')}
       <button class="tab" onclick="calMove(-1)">◀</button><button class="tab" onclick="CAL.base=pD(CAL.data.today);calDraw()">오늘</button><button class="tab" onclick="calMove(1)">▶</button></div>
-    <div class="chips" style="margin:8px 0">${cats.map(c => `<label class="chip" style="border-color:${CAT_COL[c] || '#cbd5e1'}"><input type="checkbox" ${CAL.off[c] ? '' : 'checked'} onchange="CAL.off['${c}']=!this.checked;calDraw()"> ${esc(c)}</label>`).join('')}</div>
+    <div class="chips" style="margin:8px 0">${cats.map(c => `<label class="chip" style="border-color:${CAT_COL[c] || '#cbd5e1'}"><input type="checkbox" ${CAL.off[c] ? '' : 'checked'} onchange="CAL.off['${c}']=!this.checked;calDraw()"> ${esc(c)}</label>`).join('')}<label class="chip" style="border-color:#dc2626"><input type="checkbox" ${CAL.off['🔥'] ? '' : 'checked'} onchange="CAL.off['🔥']=!this.checked;calDraw()"> 🔥 그날의 테마</label></div>
     <p class="mut">↻ = 매년·매달 반복 일정(누르면 과거 날짜와 그때 코스피·코스닥 등락) · <i>추정</i> = 과거 날짜로 계산, 주최측 발표 전 · <i>규칙</i> = 둘째 목요일 같은 규칙 계산(휴일 확인) · <i>미검증</i> = 과거 날짜 출처 확인 전 · <i>재료</i> = 날짜가 정해진 재료(누르면 업종과 정리 참고일)</p>
     <div id="calbody"></div>`;
   calDraw();
@@ -1623,7 +1717,7 @@ async function memoGhSave(ev) {
 }
 // ── 화면 ──
 async function memoPage() {
-  $('nav').innerHTML = `<div class="topnav"><a href="#">📊 시황</a><a href="#news">📰 뉴스</a><a href="#cal">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo" class="on">📝 메모</a></div>`;
+  $('nav').innerHTML = `<div class="topnav"><a href="#">📊 시황</a><a href="#news">📰 뉴스</a><a href="#cal">🗓 일정</a><a href="#watch">🔒 관심종목</a><a href="#memo" class="on">📝 메모</a><a href="#find">🔍 검색</a></div>`;
   if (!MEMO.data) {
     $('view').innerHTML = `<h1>📝 종목 메모</h1><section>${lockForm('메모는 비밀번호로 잠겨 있습니다', 'memo')}${MEMO.msg && !MEMO.msg.includes('자동으로 잠겼') ? `<p id="memomsg" class="mut">${esc(MEMO.msg)}</p>` : ''}</section>`;
     return;
@@ -1813,7 +1907,7 @@ const WATCH_HELP = `<details open><summary><b>최+신+일 등급</b> — 3개 �
 <tr><td><b>이벤트 매매</b></td><td>20거래일 안 일정이 있는 종목(events.csv · DART · 테마 일정)</td><td>1주 이내 5·10일선, 4주 이내 20일선 매수 · 최근 20일 +30%↑면 '선반영' → 1주 전부터 매수 금지</td><td>3강 p3·p11 [팩트] · 30% [추정]</td></tr>
 <tr><td>공통 주의</td><td colspan="2">부채비율 200% 초과 · 영업적자 · 신규/재상장 의심 · 시총 1,500억 미만 제외 · 소형주/진입보류/희석 공시 (위 최신일과 같은 기준)</td><td>6강 p5 [팩트] · 숫자 [추정]</td></tr></table></details>`;
 function watchPage() {
-  $('nav').innerHTML = `<div class="topnav"><a href="#">📊 시황</a><a href="#news">📰 뉴스</a><a href="#cal">🗓 일정</a><a href="#watch" class="on">🔒 관심종목</a><a href="#memo">📝 메모</a></div>`;
+  $('nav').innerHTML = `<div class="topnav"><a href="#">📊 시황</a><a href="#news">📰 뉴스</a><a href="#cal">🗓 일정</a><a href="#watch" class="on">🔒 관심종목</a><a href="#memo">📝 메모</a><a href="#find">🔍 검색</a></div>`;
   Object.keys(CH).forEach(k => delete CH[k]);
   if (!WATCH.data) {
     $('view').innerHTML = `<h1>🔒 관심종목</h1><section>${lockForm('관심종목은 비밀번호로 잠겨 있습니다', 'watch')}</section>`;

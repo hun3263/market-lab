@@ -165,6 +165,23 @@ def _num(s):
     return abs(float(str(s).replace(",", "").replace("+", "").strip() or 0))
 
 
+AFTER_FROM = "20260914"         # KRX 애프터마켓 시작일. 이날부터 키움 일봉 종가 = 20시까지 거래의 마지막 가격 (2026-12-23 삼성전자 600일로 확인: 이전 0일, 이후 68일 중 61일이 다름)
+
+
+def regular_closes(rows):
+    """키움 일봉 → {날짜: 그날 정규장(15:30) 종가}. 다음 거래일의 (현재가 − 전일대비) = 그 거래일의 기준가 = 전날 정규장 종가.
+    그래서 마지막 날 값은 다음 거래일에 채워집니다. 액면분할·권리락처럼 30% 넘게 벌어지면 넣지 않습니다. 추가 조회 없음."""
+    rs = sorted((r for r in rows if r.get("dt") and r.get("cur_prc")), key=lambda r: r["dt"])
+    out = {}
+    for a, b in zip(rs, rs[1:]):
+        if a["dt"] < AFTER_FROM or not str(b.get("pred_pre") or "").strip():
+            continue
+        c, v = _num(a["cur_prc"]), _num(b["cur_prc"]) - _snum(b["pred_pre"])
+        if c > 0 and v > 0 and abs(c / v - 1) <= 0.31:
+            out[a["dt"]] = int(v)
+    return out
+
+
 def _snum(s):
     """부호를 살려서 숫자로(전일대비·순매수용)"""
     return float(str(s).replace(",", "").replace("+", "").strip() or 0)
@@ -369,6 +386,8 @@ class KiwoomSource:
         self.hl = getattr(self, "hl", {})
         self.hl[code] = {r["dt"]: (int(_num(r.get("high_pric") or 0)), int(_num(r.get("low_pric") or 0)), int(_num(r.get("open_pric") or 0)))
                          for r in rows[:n] if r.get("dt") and r.get("high_pric")}
+        self.reg = getattr(self, "reg", {})
+        self.reg[code] = regular_closes(rows[:n + 1])        # 정규장(15:30) 종가 → prices 7번째 칸
         return sorted(out)
 
     def limits(self, d):
@@ -906,7 +925,7 @@ def build_snapshot(src, d, session, use_news=True, api_key=None, prev=None, out_
                 "close": "-", "price": pct(x["pct"]), "chg": "", "amount": "-",
                 "reason": "52주 신고가" + (f" · 최근 20거래일 {x['c20']}회" if x.get("c20") else ""), "news": []}
                for x in (indicators.get("newHigh") or {}).get("all", [])[:40]]
-    extra = {"hist": hist, "hl": getattr(src, "hl", {}), "scale": scale, "basics": basics,
+    extra = {"hist": hist, "hl": getattr(src, "hl", {}), "reg": getattr(src, "reg", {}), "scale": scale, "basics": basics,
              "lists": {"top500": snap["top500"], "topAmount": snap["topAmount"], "down5": snap["down5"],
                        "rs15": snap["rs15"], "newHigh": nh_rows}}
     return snap, extra
@@ -1047,10 +1066,17 @@ def update_stock_files(out_dir, d, session, extra, dart_key=None, dart_budget=25
         h = extra["hist"].get(code)
         if h:  # 일봉: 날짜별로 덮어쓰며 최근 130거래일 유지
             px = {p[0]: p for p in info.get("prices", [])}
-            hl = extra.get("hl", {}).get(code, {})
+            hl, reg = extra.get("hl", {}).get(code, {}), extra.get("reg", {}).get(code, {})
             for t, c, a in h:
                 ds = f"{t[:4]}-{t[4:6]}-{t[6:]}"
-                px[ds] = [ds, c, int(a * extra["scale"])] + (list(hl[t]) if t in hl and hl[t][0] else [])  # [날짜, 종가, 대금, 고가, 저가, 시가]
+                old = px.get(ds) or []
+                row = [ds, c, int(a * extra["scale"])] + (list(hl[t]) if t in hl and hl[t][0] else [])  # [날짜, 종가, 대금, 고가, 저가, 시가, 15:30종가(있을 때만)]
+                if len(row) == 6:
+                    keep = old[6] if len(old) > 6 and c and abs(c / old[6] - 1) <= 0.31 else None
+                    rc = (keep or reg.get(t)) if session == "nxt" else (reg.get(t) or keep)   # 3차(통합 일봉)는 KRX 일봉으로 구해 둔 값을 우선
+                    if rc:
+                        row.append(rc)
+                px[ds] = row
             info["prices"] = [px[k] for k in sorted(px)][-130:]
         apps = [a for a in info.get("appear", []) if not (a["date"] == d.isoformat() and a["list"] in {k for k, _, _ in hits})]
         for key, rank, r in hits:
@@ -1160,6 +1186,11 @@ def main():
                            dart_key=None if a.mock else os.environ.get("DART_API_KEY", "").strip() or None)
     except Exception as e:
         print(f"[경고] 종목 상세 파일 갱신 실패: {e}", file=sys.stderr)
+    for mod in ("theme_log", "search_index"):   # 일정 탭 '그날의 테마'와 🔍 검색 자료(네트워크 없음, 실패해도 본 자료에는 영향 없음)
+        try:
+            __import__(mod).main(a.out_dir)
+        except Exception as e:
+            print(f"[경고] {mod} 갱신 실패: {type(e).__name__}", file=sys.stderr)
     have = [SESSIONS[k]["short"] for k in ORDER if k in day["sessions"]]
     print(f"저장 완료: {out} · {SESSIONS[a.session]['short']} 반영 · 쌓인 회차: {', '.join(have)} · 비교 {len(day['compare'])}건")
 
