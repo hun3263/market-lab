@@ -175,7 +175,7 @@ def run(data, events, d=None):
             continue
         if e["date"] <= d or n > EV_DAYS or e.get("kind") == "-":
             continue
-        codes = [e["code"]] if e.get("code") else [c for c, ts in theme_of.items() if e.get("theme") and any(e["theme"] in t for t in ts)]
+        codes = [e["code"]] if e.get("code") else [c for c, ts in theme_of.items() if e.get("theme") and any(e["theme"] in t and "디젤" not in t for t in ts)]
         for c in codes[:12]:
             info = stocks(c)
             cl = [p[1] for p in info.get("prices", []) if p[0] <= d]

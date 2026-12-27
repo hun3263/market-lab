@@ -111,3 +111,13 @@ tail -30 ~/market-lab.log
 - Lightsail 월 5달러(새 계정은 크레딧으로 시작, 가입 후 약 6개월 뒤 유료 플랜 업그레이드 필요).
 - 키움 앱키는 만료일이 있습니다(발급 화면의 만료일 확인). 만료 전에 갱신하고 `~/.market-lab.env`의 키를 교체하세요.
 - 고정 IP는 서버에 연결된 상태로 두세요. 서버를 지울 때는 고정 IP도 같이 지웁니다.
+
+## 텔레그램 일정·타점 알림 (tg.py)
+
+```
+cd ~/market-lab && git pull -q --rebase --autostash && bash server/tg-setup.sh
+```
+
+- 장 전날 21:00에 일정과 타점 브리핑, 평일 08:08~19:58에 10분마다 목표가 알림, 평일 18:11에 전 종목 종가 저장(비공개 저장소).
+- 일정 글은 `data/calendar/calendar.json`에서 만듭니다. 재료는 `events.csv`(kind `+`), 휴장·지표는 `calendar_base.csv`(kind `M`)에 넣으면 사이트와 텔레그램에 함께 나옵니다.
+- 봇 토큰은 `~/.market-lab-tg.json`, 비공개 저장소 열쇠는 `~/.ssh/id_market_memo`에만 있습니다. 끄려면 `crontab -e`에서 `# market-lab-tg`가 붙은 네 줄을 지웁니다.

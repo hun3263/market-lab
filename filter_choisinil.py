@@ -330,7 +330,7 @@ def run(data, d=None, events=None, out=None):
         shin_why = f"신고가 {nh_cnt[c]}회(최근 {nh_last[c][5:]})" if shin else ""
 
         my_ev = [e for e in ev if e.get("code") == c or
-                 (not e.get("code") and e.get("theme") and any(e["theme"] in tn for tn in all_theme_of.get(c, ())))]
+                 (not e.get("code") and e.get("theme") and any(e["theme"] in tn and "디젤" not in tn for tn in all_theme_of.get(c, ())))]
         texts = [a.get("reason", "") for a in info.get("appear", [])]
         for a in info.get("appear", []):
             texts += [n.get("t", "") for n in a.get("news", []) if isinstance(n, dict)]

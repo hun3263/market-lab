@@ -147,6 +147,8 @@ def main():
                 past.append({"start": s.isoformat(), "end": e.isoformat(), "move": index_move(series, s, e)})
         for s, e, st in occ:
             x = it.get("extra", {}).get(s.isoformat(), {})
+            if it.get("kst") == "end+1":           # 미국 저녁에 끝나 한국은 다음 날 새벽에 결과가 나오는 일정(FOMC)
+                x = {"kst": (e + dt.timedelta(days=1)).isoformat(), **x}
             ev.append({"id": it["id"], "date": s.isoformat(), "end": e.isoformat(), "title": it["name"], "cat": it["cat"],
                        "status": st, "recurring": True, "impact": x.get("impact") or it.get("impact", ""),
                        "themes": x.get("themes") or it.get("themes", ""),
