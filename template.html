@@ -79,6 +79,10 @@ details summary{cursor:pointer;font-size:12px;color:var(--accent);margin-top:6px
 .bd.new{background:#dcfce7;color:#166534}.bd.out{background:#f1f5f9;color:#64748b}.bd.u{color:var(--up)}.bd.d{color:var(--dn)}
 tr.gone td{color:#94a3b8}.topnav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}.topnav a{white-space:nowrap;font-size:13px;padding:6px 2px;text-align:center;border:1px solid #334155;margin:0}
 .ed{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.ed .when{font-size:12px;font-weight:700;padding:2px 10px;border-radius:999px;background:#0f172a;color:#fff}
+.fdw{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:8px}.fdt{font-size:12.5px;font-variant-numeric:tabular-nums}.fdt th,.fdt td{padding:5px 8px;text-align:right;white-space:nowrap}
+.fdt th{position:sticky;top:0;z-index:2}.fdt td:first-child,.fdt th:first-child{position:sticky;left:0;text-align:left;background:#fff;z-index:1}.fdt th:first-child{z-index:3;background:#f8fafc}
+.fds td,.fds th{white-space:nowrap;padding:6px 8px}.fdt tr.sum td{background:#f8fafc;font-weight:700;border-bottom:2px solid var(--line)}.fdt tr.tmp td{color:#64748b;font-style:italic}.fdt .l{border-left:2px solid var(--line)}.fdt td i,.fdt th i,.fdc i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;font-style:normal}
+.fdc button.off{color:#94a3b8;border-style:dashed}.fdc button.off i{opacity:.35}
 .biz{font-size:13.5px;line-height:1.7;white-space:pre-line;background:#f8fafc;border-radius:8px;padding:10px 12px}
 @media(max-width:760px){body{flex-direction:column}aside{width:100%;height:auto;position:static;max-height:220px}main{padding:12px}th,td{padding:6px 5px;font-size:12px}.grid2,.grid3{grid-template-columns:1fr}#modal .box{padding:16px 12px}}
 </style></head>
@@ -131,7 +135,7 @@ document.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') o
    spec = {type:'line'|'bar', x:[날짜], series:[{name,color,v:[값|null]}], fmt:값→글자, bands:[{y0,y1,fill,label}],
            yMin,yMax, title, zoom:true(누르면 크게), pan:true(끌어서 좌우 이동·확대/축소 버튼), ma:[5,20](이동평균),
            mini:true, extra:(i)=>툴팁 추가 글, range:처음 보이는 개수, xfmt:x→글자,
-           miniH:작은 차트 높이, big:{크게 볼 때만 덮어쓸 값, 예: ma}, bands[].mark:구간 안 점 강조 색 }
+           endLab:true(선 오른쪽 끝에 이름 표시), miniH:작은 차트 높이, big:{크게 볼 때만 덮어쓸 값, 예: ma}, bands[].mark:구간 안 점 강조 색 }
    draw:'저장키' = 추세선·빗각 채널(크게 보기에서 그리기, 이 브라우저에 저장, 작은 차트엔 안 그림)
    캔들(2026-12-18): ohlc:[[시가,고가,저가,종가]|null](x와 같은 길이), candle:true면 첫 선 대신 봉, vol:[거래대금]·volName·volFmt,
      showVol:true면 아래에 거래대금 칸. 크게 보기는 ohlc가 있으면 봉으로 열림(봉/선 버튼, 마지막 선택을 이 브라우저에 기억)
@@ -263,7 +267,7 @@ function drawChart(sp, W = sp.W, H = sp.H) {
   const x = sp.x.slice(s0, end), ser = sp.series.map(s => ({ ...s, v: s.v.slice(s0, end) }));
   const mas = (sp._ma || []).map(m => ({ ...m, v: m.v.slice(s0, end) }));
   if (!x.length) return '<p class="mut">자료 수집 중</p>';
-  const mini = sp.mini, Lm = mini ? 4 : 52, Rm = mini ? 4 : 10, T = mini ? 4 : 10, B = mini ? 4 : 22;
+  const mini = sp.mini, Lm = mini ? 4 : 52, Rm = mini ? 4 : sp.endLab ? 58 : 10, T = mini ? 4 : 10, B = mini ? 4 : 22;
   const oh = sp.candle && sp.ohlc ? sp.ohlc.slice(s0, end) : null, vol = !mini && sp.showVol && sp.vol ? sp.vol.slice(s0, end) : null;
   const vals = ser.flatMap((s, k) => oh && k === 0 ? [] : s.v).concat(mas.flatMap(m => m.v), oh ? oh.flatMap((r, i) => r ? [r[1], r[2]] : [ser[0].v[i]]) : []).filter(v => v != null && isFinite(v));
   if (!vals.length) return '<p class="mut">표시할 값이 없습니다</p>';
@@ -312,6 +316,10 @@ function drawChart(sp, W = sp.W, H = sp.H) {
   if (sp.type !== 'bar') L(sp.bands).filter(b => b.mark).forEach(b => ser.forEach(s => s.v.forEach((v, i) => {   // 과매수·과매도 등 구간에 들어간 날 점 표시
     if (v != null && v >= (b.y0 ?? -Infinity) && v <= (b.y1 ?? Infinity)) g += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${mini ? 1.4 : 2.2}" fill="${b.mark}"/>`; })));
   g += '</g>';
+  if (sp.endLab && !mini && sp.type !== 'bar') {   // 선 끝 이름표: 겹치면 위아래로 12씩 벌림. 글자는 본문색, 색은 앞의 점이 구분
+    const E = ser.map(s => { for (let i = s.v.length - 1; i >= 0; i--) if (s.v[i] != null) { const y = Math.max(T + 4, Math.min(H - B - VH, Y(s.v[i]))); return { s, y, y0: y }; } return null; }).filter(Boolean).sort((a, b) => a.y - b.y);
+    E.forEach((e, i) => { if (i) e.y = Math.max(e.y, E[i - 1].y + 12); }); for (let i = E.length - 1, m = H - B - VH + 2; i >= 0; i--) { E[i].y = Math.min(E[i].y, m); m = E[i].y - 12; }
+    E.forEach(e => { const m = Math.abs(e.y - e.y0) > 3; g += `${m ? `<circle cx="${W - Rm + 10}" cy="${e.y.toFixed(1)}" r="3" fill="${e.s.color}"/>` : ''}<text x="${W - Rm + (m ? 16 : 8)}" y="${(e.y + 3.5).toFixed(1)}" font-size="10" fill="var(--ink2)">${esc(e.s.name)}</text>`; }); }
   if (vol) {   // 아래 칸: 거래대금 막대(색은 그날 봉과 같게), 보이는 기간의 최대값 기준
     const vt = H - B - VH + 6, vh = VH - 6, vm = Math.max(...vol.filter(v => v != null && isFinite(v)), 1), vf = sp.volFmt || won0;
     g += `<line x1="${Lm}" x2="${W - Rm}" y1="${vt - 3}" y2="${vt - 3}" stroke="var(--grid)"/><text x="${Lm - 6}" y="${vt + 8}" font-size="9" text-anchor="end" fill="var(--muted)">${esc(vf(vm))}</text><text x="${Lm + 4}" y="${vt + 8}" font-size="9" fill="var(--muted)">${esc(sp.volName || '거래대금')}</text>`;
@@ -574,6 +582,7 @@ function seriesFor(S) {
   const o = { idx: {}, flows: [], breadth: [], per: [], lending: [] };
   ['코스피', '코스닥'].forEach(m => { o.idx[m] = upto(L((S.index || {})[m])); });
   o.flows = Object.keys(S.flows || {}).sort().filter(d => d <= cur).map(d => [d, S.flows[d]]);
+  o.flowsCols = L(S.flowsCols);
   o.breadth = Object.keys(S.breadth || {}).sort().filter(d => d <= cur).map(d => [d, S.breadth[d]]);
   o.per = Object.keys(S.per || {}).sort().filter(d => d <= cur).map(d => [d, S.per[d]]);
   o.lending = upto(L(S.lending));
@@ -767,6 +776,87 @@ function flowsBlock(O) {
       ${chart({ type: 'line', title: `${mk} 투자자별 누적 순매수`, x: dates, series: WHO.map(([w, c]) => ({ name: w, color: c, v: cum(w) })), fmt: eok, zoom: true, pan: true, range: 120, legend: legend(WHO) })}</div></div>
     <h4 style="margin:10px 0 4px;font-size:13px">${mk} 기간 누적 순매수</h4>${cumTbl}
     <p class="mut">KRX 정규장 기준(키움 업종별 투자자 순매수, 일별 기준일 조회). 누적은 수집된 날짜까지만 합산합니다.</p>`;
+}
+
+/* ── 1-b2. 주체별 일별 순매수표·트렌드 (2026-12-28) ──
+   계산 단위 억원. 개인·외국인·기관은 series.flows, 기관 속과 기타법인은 같은 칸의 d 배열(순서 = series.flowsCols, 키움 ka10051).
+   d가 없는 날의 기타법인은 −(개인+외국인+기관)으로 계산하고 ≈ 표시(순매수는 모든 주체를 더하면 0이라서). 기타법인 = 자사주 매입 등 일반 회사 */
+const FD_MAIN = [['개인', 'var(--s1)'], ['외국인', 'var(--s2)'], ['기관', 'var(--s3)'], ['기타법인', '#4a3aa7']];
+const FD_SUB = [['금융투자', '#eda100'], ['연기금', '#e87ba4'], ['투신', '#008300'], ['사모', '#e34948'], ['보험'], ['은행'], ['기타금융'], ['국가']];   // 색이 없는 곳은 금액이 작아 표에만
+const FD_ALL = [...FD_MAIN, ...FD_SUB], FD_N = [[20, '1개월'], [60, '3개월'], [120, '6개월'], [9999, '전체']], FD_U = [['d', '일별'], ['w', '주별'], ['m', '월별']];
+const FDV = (() => { const d = { mk: '코스피', n: 60, u: 'd', sel: FD_MAIN.map(x => x[0]) };
+  try { const v = JSON.parse(localStorage.getItem('mlab:fd')); if (v && Array.isArray(v.sel) && v.sel.length) return { ...d, ...v }; } catch (e) { } return d; })();
+const fdSave = () => { try { localStorage.setItem('mlab:fd', JSON.stringify(FDV)); } catch (e) { } };
+function fdSet(k, v) { FDV[k] = v; fdSave(); rerenderBlock('fd'); }
+function fdPick(w) { const i = FDV.sel.indexOf(w); if (i < 0) FDV.sel.push(w); else if (FDV.sel.length > 1) FDV.sel.splice(i, 1); fdSave(); rerenderBlock('fd'); }
+const fdE = v => v == null ? '-' : eok(v * 1e8), fdNum = v => v == null ? '-' : (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(Math.round(v)).toLocaleString();
+function fdRows(O, mk) {
+  const C = L(O.flowsCols);
+  return O.flows.filter(([, v]) => v[mk]).map(([d, v]) => { const r = v[mk], q = { 개인: r['개인'] / 1e8, 외국인: r['외국인'] / 1e8, 기관: r['기관'] / 1e8 }, has = C.length > 0 && L(r.d).length === C.length;
+    if (has) C.forEach((c, i) => { q[c] = r.d[i]; }); else q['기타법인'] = -(q['개인'] + q['외국인'] + q['기관']);
+    return { d, v: q, est: !has }; });
+}
+const fdCol = (R, w) => R.map(r => r.v[w] ?? null);
+function fdTrend(v) {   // 최근 연속된 값만 사용. 5일 평균을 20일 평균과 비교해 말로 바꿈(기준은 화면 아래 설명과 같게 유지)
+  const a = []; for (let i = v.length - 1; i >= 0 && v[i] != null; i--) a.unshift(v[i]); if (!a.length) return null;
+  const sum = n => a.length >= n ? a.slice(-n).reduce((x, y) => x + y, 0) : null, last = a[a.length - 1], sg = Math.sign(last); let run = 0;
+  for (let i = a.length - 1; i >= 0 && sg && Math.sign(a[i]) === sg; i--) run++;
+  const s5 = sum(5), s20 = sum(20); let word = '', dir = 0;
+  if (s5 != null && s20 != null) { const m5 = s5 / 5, m20 = s20 / 20, side = m5 >= 0 ? '매수' : '매도', k = m20 ? m5 / m20 : 0; dir = Math.sign(m5);
+    word = k <= 0 ? side + '로 돌아섬' : k < 0.3 ? side + ' 급감' : k < 0.8 ? side + ' 약해짐' : k <= 1.2 ? side + ' 유지' : side + ' 강해짐'; }
+  return { a, last, run, sg, s5, s20, s60: sum(60), word, dir };
+}
+function fdBar(w) {   // 주체 이름 누르기 → 그 주체의 일별 막대 크게
+  const O = SER && seriesFor(SER); if (!O) return; const R = fdRows(O, FDV.mk).filter(r => r.v[w] != null), ix = Object.fromEntries(O.idx[FDV.mk].map(r => [r[0], r[1]])); if (!R.length) return;
+  const sp = { type: 'bar', title: `${FDV.mk} ${w} 일별 순매수`, x: R.map(r => r.d), series: [{ name: w, color: v => v >= 0 ? 'var(--up)' : 'var(--dn)', v: R.map(r => r.v[w]) }], fmt: fdE, ma: [5, 20], range: Math.min(60, R.length),
+    extra: i => `<br>${FDV.mk} ${ix[R[i].d] ? ix[R[i].d].toFixed(2) : '-'}${R[i].est && w === '기타법인' ? '<br><small>≈ 나머지 셋으로 계산한 값</small>' : ''}`, note: '빨강 = 순매수, 파랑 = 순매도. 선은 5일·20일 평균입니다. KRX 기준(키움 ka10051).' };
+  chart(sp); zoomChart(sp.id);
+}
+function fdBlock(O) {
+  const mk = FDV.mk, R = fdRows(O, mk); if (!R.length) return '';
+  const subs = FD_SUB.filter(([w]) => R.some(r => r.v[w])), mw = ['개인', '외국인', '기타법인', '기관'], sw = subs.map(m => m[0]), known = [...mw, ...sw], col = w => (FD_ALL.find(x => x[0] === w) || [])[1];
+  const IX = O.idx[mk], ix = Object.fromEntries(IX.map(r => [r[0], r[1]])), prev = {}; IX.forEach((r, i) => { if (i) prev[r[0]] = IX[i - 1][1]; });
+  const seg = (k, list) => `<div class="seg">${list.map(([v, t]) => `<button class="${FDV[k] === v ? 'on' : ''}" onclick="fdSet('${k}',${typeof v === 'number' ? v : `'${v}'`})">${t}</button>`).join('')}</div>`;
+  const dot = w => col(w) ? `<i style="background:${col(w)}"></i>` : '', W = R.slice(-FDV.n), nm = (FD_N.find(x => x[0] === FDV.n) || [0, ''])[1];
+  // ① 주체별 트렌드
+  const T = known.map(w => [w, fdTrend(fdCol(R, w))]).filter(([, t]) => t), five = T.filter(([w, t]) => FD_MAIN.some(m => m[0] === w) && t.s5 != null).sort((a, b) => b[1].s5 - a[1].s5);
+  const lead = five.length ? `<p style="font-size:13.5px;margin:8px 0">최근 5거래일(${esc(R[Math.max(0, R.length - 5)].d.slice(5))}~${esc(R[R.length - 1].d.slice(5))}) ${mk}에서 가장 많이 산 쪽은 <b>${five[0][0]} ${pct(fdE(five[0][1].s5))}</b>, 가장 많이 판 쪽은 <b>${five[five.length - 1][0]} ${pct(fdE(five[five.length - 1][1].s5))}</b>입니다.</p>` : '';
+  const tr = T.map(([w, t]) => { const sub = subs.some(x => x[0] === w), c = t.a.slice(-60); let s = 0; const cum = c.map(v => (s += v));
+    return [`${sub ? '<span class="mut">└ </span>' : ''}<button class="stk" onclick="fdBar('${w}')">${w}</button>`, t.word ? `<span class="${t.dir >= 0 ? 'up' : 'dn'}">${t.word}</span>` : '<span class="mut">자료 모으는 중</span>',
+      pct(fdE(t.last)), t.sg ? `${t.run}일째 ${t.sg > 0 ? '순매수' : '순매도'}` : '-', ...[t.s5, t.s20, t.s60].map(v => v == null ? '<span class="mut">-</span>' : pct(fdE(v))),
+      cum.length > 1 ? `<div style="width:110px;display:inline-block">${chart({ type: 'line', mini: true, zoom: false, miniH: 24, title: `${w} 60일 누적`, x: R.slice(-c.length).map(r => r.d), series: [{ name: `${w} 누적`, color: cum[cum.length - 1] >= 0 ? 'var(--up)' : 'var(--dn)', v: cum }], fmt: fdE }, 110)}</div>` : '-']; });
+  // ② 누적 선 + 지수
+  const sel = FD_ALL.map(x => x[0]).filter(w => FDV.sel.includes(w) && known.includes(w) && col(w)), use = sel.length ? sel : FD_MAIN.map(x => x[0]), x = W.map(r => r.d);
+  const cum = w => { let s = 0; return fdCol(W, w).map(v => v == null ? null : (s += v)); }, late = use.map(w => [w, W.find(r => r.v[w] != null)]).filter(([, r]) => r && r.d > x[0]);
+  const chips = `<div class="seg fdc" style="margin:4px 0">${[...FD_MAIN, ...subs].filter(([, c]) => c).map(([w]) => `<button class="${use.includes(w) ? '' : 'off'}" title="누르면 선 켜기·끄기" onclick="fdPick('${w}')">${dot(w)}${w}</button>`).join('')}</div>`;
+  const base = { type: 'line', x, group: 'fd', range: x.length }, hl = O.hl[mk] || {};
+  const c1 = chart({ ...base, title: `${mk} 주체별 누적 순매수(${nm})`, series: use.map(w => ({ name: w, color: col(w), v: cum(w) })), fmt: fdE, endLab: true, legend: legend(use.map(w => [w, col(w)])),
+    extra: i => '<br><small>그날 ' + use.map(w => `${w} ${fdE(W[i].v[w])}`).join(' · ') + '</small>', note: '보이는 기간의 첫날을 0으로 두고 매일 순매수를 더한 값입니다. 선이 오르면 사는 중, 내리면 파는 중, 평평해지면 멈춘 것입니다.' });
+  const c2 = chart({ ...base, title: `${mk} 종가`, series: [{ name: mk, color: 'var(--ink)', v: x.map(d => ix[d] ?? null) }], fmt: v => v.toFixed(2), endLab: true,
+    ohlc: x.map(d => hl[d] && ix[d] ? ohlcRow(hl[d][1], hl[d][2], hl[d][3], ix[d]) : null) }, CW(), 120);
+  // ③ 일·주·월 표. 주·월은 전체 자료로 묶은 뒤 기간에 걸친 묶음만 보여 줌(앞쪽이 잘린 반쪽 묶음을 만들지 않게)
+  const g = FDV.u === 'd' ? R.map((_, i) => [i, i]) : tfGroups(R.map(r => r.d), FDV.u), iS = R.length - W.length, G = g.filter(([, b]) => b >= iS), wd = '일월화수목금토';
+  const add = (a, b, w) => { let s = 0; for (let i = a; i <= b; i++) { if (R[i].v[w] == null) return null; s += R[i].v[w]; } return s; }, md = d => d.slice(5).replace('-', '/');
+  const rows = G.map(([a, b]) => ({ t: FDV.u === 'd' ? `${md(R[b].d)} <small class="mut">${wd[new Date(R[b].d + 'T00:00:00Z').getUTCDay()]}</small>` : FDV.u === 'w' ? `${md(R[a].d)}~${md(R[b].d)}` : R[b].d.slice(0, 7), n: b - a + 1,
+    ix: ix[R[b].d] && prev[R[a].d] ? (ix[R[b].d] / prev[R[a].d] - 1) * 100 : null, est: R.slice(a, b + 1).some(r => r.est), v: Object.fromEntries(known.map(w => [w, add(a, b, w)])) })).reverse();
+  const big = ws => { const q = rows.flatMap(r => ws.map(w => Math.abs(r.v[w] ?? 0))).filter(Boolean).sort((a, b) => a - b); return q.length ? q[Math.floor((q.length - 1) * 0.9)] || 1 : 1; };
+  const S1 = big(mw), S2 = big(sw), cell = (v, sc, l, est) => `<td class="${l ? 'l' : ''}" style="${v ? `background:rgba(${v > 0 ? '225,29,72' : '37,99,235'},${(Math.min(1, Math.abs(v) / sc) * 0.38).toFixed(2)})` : ''}">${est ? '<small class="mut">≈</small>' : ''}${fdNum(v)}</td>`;
+  const line = r => `<tr class="${r.cls || ''}"><td>${r.t}</td><td>${r.ix == null ? '-' : pctn(r.ix)}</td>${mw.map((w, i) => cell(r.v[w], S1, !i, r.est && w === '기타법인')).join('')}${sw.map((w, i) => cell(r.v[w], S2, !i)).join('')}</tr>`;
+  const tot = known.reduce((o, w) => { o[w] = add(iS, R.length - 1, w); return o; }, {}), t0 = prev[W[0].d];
+  const sumRow = `<tr class="sum"><td>합계 ${W.length}일</td><td>${t0 && ix[W[W.length - 1].d] ? pctn((ix[W[W.length - 1].d] / t0 - 1) * 100) : '-'}</td>${mw.map((w, i) => `<td class="${i ? '' : 'l'}">${fdNum(tot[w])}</td>`).join('')}${sw.map((w, i) => `<td class="${i ? '' : 'l'}">${fdNum(tot[w])}</td>`).join('')}</tr>`;
+  let tmp = ''; const ss = (DAY && DAY.sessions) || {}, k = ['nxt', 'close', 'noon'].find(q => ss[q] && ss[q].flows && ss[q].flows[mk]);   // 아직 확정 저장 전인 날(12:00 회차)은 참고로만 맨 위에
+  if (FDV.u === 'd' && DAY && k && DAY.date > R[R.length - 1].d) { const f = ss[k].flows[mk], q = { 개인: f['개인'] / 1e8, 외국인: f['외국인'] / 1e8, 기관: f['기관'] / 1e8 }; q['기타법인'] = -(q['개인'] + q['외국인'] + q['기관']);
+    tmp = line({ cls: 'tmp', t: `${md(DAY.date)} <small>${SN[k].split(' ')[1]} 잠정</small>`, ix: ix[DAY.date] && prev[DAY.date] ? (ix[DAY.date] / prev[DAY.date] - 1) * 100 : null, est: true, v: q }); }
+  const lack = R.filter(r => r.est).length, estN = rows.some(r => r.est);
+  return `<h3>④ 주체별 일별 순매수표 · 트렌드 <small class="mut">${mk} · ${esc(R[R.length - 1].d)}까지</small></h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">${seg('mk', [['코스피', '코스피'], ['코스닥', '코스닥']])}${seg('n', FD_N)}</div>${lead}
+    <div class="fds">${tbl(['주체', '흐름', '마지막 날', '연속', '5일 합', '20일 합', '60일 합', '60일 누적'], tr)}</div>
+    <p class="mut">흐름은 최근 5일 평균을 20일 평균과 견준 말입니다. 방향이 다르면 돌아섬, 0.3배 미만 급감, 0.8배 미만 약해짐, 1.2배까지 유지, 그보다 크면 강해짐. 매매 신호가 아니라 계산 결과이고, 이름을 누르면 일별 막대가 열립니다.</p>
+    <div class="card" style="margin-top:8px"><h4>누적 순매수 <small>${nm} · 첫날 = 0 · 아래 지수와 같이 움직입니다</small></h4>${chips}${c1}<h4 style="margin-top:8px">${mk} 지수</h4>${c2}
+      ${late.length ? `<small class="mut">${late.map(([w, r]) => `${w}는 ${r.d}부터`).join(', ')} 더한 값이라 다른 선과 시작점이 다릅니다.</small>` : ''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 6px"><b style="font-size:13px">날짜별 금액 <small class="mut">단위 억원</small></b>${seg('u', FD_U)}</div>
+    <div class="fdw"><table class="fdt"><tr><th>${FDV.u === 'd' ? '날짜' : '기간'}</th><th>${mk}</th>${mw.map((w, i) => `<th class="${i ? '' : 'l'}">${dot(w)}${w}</th>`).join('')}${sw.map((w, i) => `<th class="${i ? '' : 'l'}">${i ? '' : '<span class="mut">기관 속 </span>'}${dot(w)}${w}</th>`).join('')}</tr>${sumRow}${tmp}${rows.map(line).join('')}</table></div>
+    <p class="mut">빨강 = 순매수, 파랑 = 순매도, 진할수록 큰 금액. KRX 기준(키움 ka10051 업종별 투자자 순매수, 종합 행).${estN || !subs.length ? ' ≈ 는 −(개인+외국인+기관)으로 계산한 값입니다. 사고판 금액은 모든 주체를 더하면 0이 되기 때문이며, 내국인 대우 외국인이 조금 섞입니다.' : ''} 기타법인은 금융회사가 아닌 일반 회사로, 자사주 매입이 여기에 잡힙니다.${!subs.length ? ' 기관 속(금융투자·연기금·투신·사모 등)은 17:30·20:10 수집부터 채워집니다.' : lack ? ` 기관 속은 아직 ${lack}일치가 비어 있고 수집 때마다 90일씩 채웁니다.` : ''}</p>`;
 }
 
 /* ── 1-c. 시장 지표: ADR · RSI · PER ── */
@@ -1161,7 +1251,8 @@ async function render() {
         <div class="grid2">${['코스피', '코스닥'].map(mk => `<div class="card"><h4>${mk} · 오늘 회차별</h4>${flowChart(ss, mk)}</div>`).join('')}</div>`;
       const it = v.intraday || (ss.nxt || {}).intraday || (ss.close || {}).intraday;
       if (it) s1 += intradayBlock(it);
-      if (O) { BLOCK.flow = () => flowsBlock(O); s1 += `<p class="mut" style="margin:12px 0 0">③ 일별 변동과 1·3·6개월 누적</p><div id="blk-flow">${BLOCK.flow()}</div>`; }
+      if (O) { BLOCK.flow = () => flowsBlock(O); s1 += `<p class="mut" style="margin:12px 0 0">③ 일별 변동과 1·3·6개월 누적</p><div id="blk-flow">${BLOCK.flow()}</div>`;
+        BLOCK.fd = () => fdBlock(O); s1 += `<div id="blk-fd">${BLOCK.fd()}</div>`; }
     }
     if (O) s1 += indicatorBlock(O);
     if (v.breadth && Object.keys(v.breadth).length) s1 += '<h3>상승 · 하락 종목 수</h3>' + Object.entries(v.breadth).map(([mk, b]) => breadthBar(mk, b)).join('');

@@ -25,7 +25,12 @@ from pathlib import Path
 
 KST = dt.timezone(dt.timedelta(hours=9))
 UNIVERSE_N = int(os.environ.get("UNIVERSE_N", "300"))
-FLOW_BACKFILL_DAYS = 130            # 약 6개월
+FLOW_BACKFILL_DAYS = 250            # 약 1년
+FLOW_FILL_PER_RUN = 90              # 한 회차에 채우는 과거 일수 상한(코스피·코스닥 1번씩 = 180회 요청). 나머지는 다음 회차가 이어서 채움
+# 투자자 세부(2026-12-28): 같은 ka10051 응답에 들어 있는 칸. series.json 의 flows[날짜][시장]["d"] 배열 순서이고 단위는 억원
+FLOW_DETAIL = (("금융투자", "sc_netprps"), ("연기금", "endw_netprps"), ("투신", "invtrt_netprps"), ("사모", "samo_fund_netprps"),
+               ("보험", "insrnc_netprps"), ("은행", "bank_netprps"), ("기타금융", "jnsinkm_netprps"), ("국가", "natn_netprps"),
+               ("기타법인", "etc_corp_netprps"), ("내국인대우외국인", "native_trmt_frgnr_netprps"))
 CACHE = Path(os.environ.get("MLAB_CACHE", Path.home() / ".market-lab-cache"))
 MARKETS = (("코스피", "0", "001"), ("코스닥", "1", "101"))
 # 해외 대용 ETF (키움 usa06012 미국주식 일봉). 거래소 코드: ND 나스닥, NY 뉴욕(Arca 포함), NA 아멕스
@@ -173,7 +178,7 @@ class KiwoomMarket:
         return out, notes
 
     def flows_on(self, d):
-        """기준일 d 의 {"코스피": {개인, 외국인, 기관}, ...} (원). KRX 기준(일별 시계열 일관성)."""
+        """기준일 d 의 {"코스피": {개인, 외국인, 기관(원), d: [FLOW_DETAIL 순서, 억원]}, ...}. KRX 기준(일별 시계열 일관성)."""
         res = {}
         for name, mk, code in MARKETS:
             rows = self.s._rows(self.s._call("/api/dostk/sect", "ka10051", {
@@ -184,6 +189,8 @@ class KiwoomMarket:
             e = 100_000_000
             res[name] = {"개인": int(_snum(r["ind_netprps"]) * e), "외국인": int(_snum(r["frgnr_netprps"]) * e),
                          "기관": int(_snum(r["orgn_netprps"]) * e)}
+            if all(k in r for _, k in FLOW_DETAIL):   # 세부 칸이 빠진 응답이면 큰 세 묶음만 저장
+                res[name]["d"] = [int(_snum(r[k])) for _, k in FLOW_DETAIL]
         return res
 
     def lending_series(self, d, days=200):
@@ -335,7 +342,7 @@ class MockMarket:
     def flows_on(self, d):
         r = self.r
         return {mk: {"개인": int(r.uniform(-1, 1) * 8e11), "외국인": int(r.uniform(-1, 1) * 9e11),
-                     "기관": int(r.uniform(-1, 1) * 5e11)} for mk in ("코스피", "코스닥")}
+                     "기관": int(r.uniform(-1, 1) * 5e11), "d": [int(r.uniform(-1, 1) * 2000) for _ in FLOW_DETAIL]} for mk in ("코스피", "코스닥")}
 
     def lending_series(self, d, days=200):
         sh, out = 3.0e9, []
@@ -554,29 +561,38 @@ def update(src, d, session, out_dir, idx, breadth, notes):
     if breadth:
         ser["breadth"][today] = {m: [b["up"], b["down"], b["flat"]] for m, b in breadth.items()}
 
-    # 3) 투자자별 일별 순매수: 오늘(KRX 정규장 마감 이후 회차) + 6개월 백필(없는 날짜만)
+    # 3) 투자자별 일별 순매수: 오늘(KRX 정규장 마감 이후 회차) + 과거 백필(없는 날짜, 세부 칸이 없는 날짜)
     if session in ("close", "nxt"):
+        full = lambda v: bool(v) and all("d" in m for m in v.values())
         f = safe("투자자 일별(오늘)", lambda: mk.flows_on(d))
         if f:
             ser["flows"][today] = f
+        if full(f):
+            ser["flowsCols"] = [n for n, _ in FLOW_DETAIL]
+        # 오늘 응답에 세부 칸이 없으면 예전처럼 빈 날짜만 채움(같은 날짜를 매일 다시 묻지 않게)
+        need = (lambda x: not full(ser["flows"].get(x))) if full(f) else (lambda x: x not in ser["flows"])
         days = [r[0] for r in ser["index"].get("코스피", [])][-FLOW_BACKFILL_DAYS:]
-        missing = [x for x in days if x not in ser["flows"] and x < today]
+        missing = [x for x in days if x < today and need(x)]
         if missing:
-            done, same = 0, 0
-            for x in reversed(missing):  # 최근부터
+            done, same, moved = 0, 0, 0
+            for x in list(reversed(missing))[:FLOW_FILL_PER_RUN]:  # 최근부터
                 v = safe(f"투자자 일별 {x}", lambda x=x: mk.flows_on(dt.date.fromisoformat(x)))
-                if not v:
+                if not v or (full(f) and not full(v)):
                     break
-                if f and v == f:  # 기준일이 무시되고 오늘 값이 오면 중단
+                if not any(m.get(w) for m in v.values() for w in ("개인", "외국인", "기관")):  # 조회 가능한 기간 밖이면 0만 옴 → 옛 값을 0으로 덮지 않고 중단
+                    break
+                if f and v == f:  # 기준일이 무시되고 오늘 값이 오면 저장하지 않고 중단
                     same += 1
                     if same >= 2:
                         notes.append("ka10051 기준일자 지정이 반영되지 않아 과거 수급 백필을 중단했습니다.")
-                        for k in [k for k, vv in ser["flows"].items() if vv == f and k != today]:
-                            del ser["flows"][k]
                         break
+                    continue
+                old = ser["flows"].get(x)
+                if old and any(old[m].get(w) != v[m].get(w) for m in v if m in old for w in ("개인", "외국인", "기관")):
+                    moved += 1    # 예전에 받아 둔 값과 지금 확정치가 다른 날(새 값으로 바꿈)
                 ser["flows"][x] = v
                 done += 1
-            log.append(f"투자자 일별 백필 {done}일")
+            log.append(f"투자자 일별 백필 {done}일(남은 {max(0, len(missing) - done)}일, 값이 바뀐 날 {moved}일)")
 
     # 4) 대차잔고 추이
     lend = safe("대차잔고 추이", lambda: mk.lending_series(d))
