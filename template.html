@@ -780,7 +780,8 @@ function flowsBlock(O) {
 
 /* ── 1-b2. 주체별 일별 순매수표·트렌드 (2026-12-28) ──
    계산 단위 억원. 개인·외국인·기관은 series.flows, 기관 속과 기타법인은 같은 칸의 d 배열(순서 = series.flowsCols, 키움 ka10051).
-   d가 없는 날의 기타법인은 −(개인+외국인+기관)으로 계산하고 ≈ 표시(순매수는 모든 주체를 더하면 0이라서). 기타법인 = 자사주 매입 등 일반 회사 */
+   d가 없는 날의 기타법인은 −(개인+외국인+기관)으로 계산하고 ≈ 표시(순매수는 모든 주체를 더하면 0이라서). 기타법인 = 자사주 매입 등 일반 회사.
+   기관 = 금융투자·보험·투신·사모·은행·기타금융·연기금·국가의 합(거래소 주식시장 기준, 키움 도움말 [0780]) */
 const FD_MAIN = [['개인', 'var(--s1)'], ['외국인', 'var(--s2)'], ['기관', 'var(--s3)'], ['기타법인', '#4a3aa7']];
 const FD_SUB = [['금융투자', '#eda100'], ['연기금', '#e87ba4'], ['투신', '#008300'], ['사모', '#e34948'], ['보험'], ['은행'], ['기타금융'], ['국가']];   // 색이 없는 곳은 금액이 작아 표에만
 const FD_ALL = [...FD_MAIN, ...FD_SUB], FD_N = [[20, '1개월'], [60, '3개월'], [120, '6개월'], [9999, '전체']], FD_U = [['d', '일별'], ['w', '주별'], ['m', '월별']];
@@ -805,6 +806,27 @@ function fdTrend(v) {   // 최근 연속된 값만 사용. 5일 평균을 20일 
   if (s5 != null && s20 != null) { const m5 = s5 / 5, m20 = s20 / 20, side = m5 >= 0 ? '매수' : '매도', k = m20 ? m5 / m20 : 0; dir = Math.sign(m5);
     word = k <= 0 ? side + '로 돌아섬' : k < 0.3 ? side + ' 급감' : k < 0.8 ? side + ' 약해짐' : k <= 1.2 ? side + ' 유지' : side + ' 강해짐'; }
   return { a, last, run, sg, s5, s20, s60: sum(60), word, dir };
+}
+/* 상관계수: 그날 순매수(억원) ↔ 지수 등락률(%). lag −1 = 전날 지수, 0 = 같은 날, +1 = 다음 날. 확정 저장된 날까지만(12:00 잠정 지수는 빼려고 last로 자름) */
+function fdRet(O, mk, last) { const X = O.idx[mk].filter(r => r[0] <= last), P = {}, r = X.map((v, i) => i && X[i - 1][1] ? (v[1] / X[i - 1][1] - 1) * 100 : null); X.forEach((v, i) => { P[v[0]] = i; }); return (d, k) => P[d] == null ? null : r[P[d] + k] ?? null; }
+function fdCorr(R, W, use, known, O, mk) {
+  const last = R[R.length - 1].d, ret = fdRet(O, mk, last), n = W.length, lim = 2 / Math.sqrt(n); if (n < 10) return '';
+  const cell = c => { if (!c) return '<td>-</td>'; const m = 2 / Math.sqrt(c.n), in0 = Math.abs(c.r) < m, a = in0 ? 0 : Math.min(1, Math.abs(c.r)) * 0.45;
+    return `<td title="${c.n}일" style="${in0 ? 'color:#94a3b8' : `font-weight:700;background:rgba(${c.r > 0 ? '225,29,72' : '37,99,235'},${a.toFixed(2)})`}">${c.r > 0 ? '+' : ''}${c.r.toFixed(2)}</td>`; };
+  const C = known.map(w => ({ w, c: [-1, 0, 1].map(k => corr(fdCol(W, w), W.map(r => ret(r.d, k)))) })).filter(x => x.c[1]); if (!C.length) return '';
+  const M = C.filter(x => FD_MAIN.some(m => m[0] === x.w)).sort((a, b) => b.c[1].r - a.c[1].r), hi = M[0], lo = M[M.length - 1], sig = (c) => c && Math.abs(c.r) >= 2 / Math.sqrt(c.n), nx = C.filter(x => sig(x.c[2]));
+  const say = M.length > 1 ? `<p style="font-size:13.5px;margin:6px 0">최근 ${n}거래일 동안 ${mk} 지수와 가장 같이 움직인 쪽은 <b>${hi.w} ${hi.c[1].r > 0 ? '+' : ''}${hi.c[1].r.toFixed(2)}</b>, 가장 반대로 움직인 쪽은 <b>${lo.w} ${lo.c[1].r > 0 ? '+' : ''}${lo.c[1].r.toFixed(2)}</b>입니다. ${nx.length ? `다음 날 지수와 우연 범위를 넘은 쪽: <b>${nx.map(x => `${x.w} ${x.c[2].r > 0 ? '+' : ''}${x.c[2].r.toFixed(2)}`).join(', ')}</b>.` : '<b>다음 날 지수를 미리 알려 준 주체는 없습니다</b>(모두 우연 범위).'}</p>` : '';
+  const t1 = `<div style="overflow-x:auto"><table class="fdt"><tr><th>주체</th><th>전날 지수 →<br>그날 매매</th><th>같은 날</th><th>그날 매매 →<br>다음 날 지수</th></tr>${C.map(x => `<tr><td>${x.w}</td>${x.c.map(cell).join('')}</tr>`).join('')}</table></div>`;
+  const t2 = use.length > 1 ? `<div style="overflow-x:auto"><table class="fdt"><tr><th>같은 날</th>${use.map(w => `<th>${w}</th>`).join('')}</tr>${use.map(a => `<tr><td>${a}</td>${use.map(b => a === b ? '<td class="mut">·</td>' : cell(corr(fdCol(W, a), fdCol(W, b)))).join('')}</tr>`).join('')}</table></div>` : '<p class="mut">위에서 주체를 둘 이상 켜면 서로의 관계가 나옵니다.</p>';
+  // 이동 상관: 날마다 그때까지 60일로 다시 계산
+  const iS = R.length - n, all = Object.fromEntries(use.map(w => [w, fdCol(R, w)])), rr = R.map(r => ret(r.d, 0)), roll = w => W.map((_, j) => { const e = iS + j + 1; if (e < 60) return null; const c = corr(all[w].slice(e - 60, e), rr.slice(e - 60, e)); return c && c.n >= 50 ? c.r : null; });
+  const S = use.map(w => ({ name: w, color: (FD_ALL.find(x => x[0] === w) || [])[1], v: roll(w) })), ok = S.some(q => q.v.filter(v => v != null).length > 1);
+  const c3 = ok ? chart({ type: 'line', group: 'fd', range: n, title: `${mk} 60일 이동 상관(같은 날)`, x: W.map(r => r.d), series: S, fmt: v => v.toFixed(2), yMin: -1, yMax: 1, endLab: true, legend: legend(S.map(q => [q.name, q.color])),
+    bands: [{ y0: -0.26, y1: 0.26, fill: 'rgba(148,163,184,.14)', label: '우연 범위' }], note: '날마다 그날까지 60거래일의 순매수와 지수 등락률로 상관계수를 다시 계산한 값입니다. 선이 0으로 내려오면 그 주체와 지수의 관계가 약해진 것입니다.' }, CW(), 150) : '<p class="mut">60거래일 이상 모이면 그려집니다.</p>';
+  return `<div class="card" style="margin-top:8px"><h4>상관계수 <small>${n}거래일 · 회색 = 우연 범위(±${lim.toFixed(2)} 안)</small></h4>${say}
+    <div class="grid2"><div><b style="font-size:12.5px">주체 ↔ ${mk} 등락률</b>${t1}</div><div><b style="font-size:12.5px">주체끼리 <small class="mut">위에서 켠 주체</small></b>${t2}</div></div>
+    <h4 style="margin-top:10px">관계가 어떻게 바뀌어 왔나 <small>60일 이동 상관 · 같은 날</small></h4>${c3}
+    <p class="mut">+1에 가까울수록 살 때 지수가 오르고, −1에 가까울수록 살 때 지수가 내립니다. 같은 날 값은 누가 지수를 움직였는지의 증거가 아닙니다. 한쪽이 사면 다른 쪽은 팔아야 하므로 반대편은 자동으로 음수가 되기 쉽습니다. 예측에 쓰려면 "다음 날 지수" 칸이 우연 범위를 넘어야 합니다. 주체가 여럿이면 하나쯤은 우연히 넘을 수도 있으니, 기간을 바꿔도 계속 넘는지 함께 보세요.</p></div>`;
 }
 function fdBar(w) {   // 주체 이름 누르기 → 그 주체의 일별 막대 크게
   const O = SER && seriesFor(SER); if (!O) return; const R = fdRows(O, FDV.mk).filter(r => r.v[w] != null), ix = Object.fromEntries(O.idx[FDV.mk].map(r => [r[0], r[1]])); if (!R.length) return;
@@ -854,9 +876,10 @@ function fdBlock(O) {
     <p class="mut">흐름은 최근 5일 평균을 20일 평균과 견준 말입니다. 방향이 다르면 돌아섬, 0.3배 미만 급감, 0.8배 미만 약해짐, 1.2배까지 유지, 그보다 크면 강해짐. 매매 신호가 아니라 계산 결과이고, 이름을 누르면 일별 막대가 열립니다.</p>
     <div class="card" style="margin-top:8px"><h4>누적 순매수 <small>${nm} · 첫날 = 0 · 아래 지수와 같이 움직입니다</small></h4>${chips}${c1}<h4 style="margin-top:8px">${mk} 지수</h4>${c2}
       ${late.length ? `<small class="mut">${late.map(([w, r]) => `${w}는 ${r.d}부터`).join(', ')} 더한 값이라 다른 선과 시작점이 다릅니다.</small>` : ''}</div>
+    ${fdCorr(R, W, use, known, O, mk)}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 6px"><b style="font-size:13px">날짜별 금액 <small class="mut">단위 억원</small></b>${seg('u', FD_U)}</div>
     <div class="fdw"><table class="fdt"><tr><th>${FDV.u === 'd' ? '날짜' : '기간'}</th><th>${mk}</th>${mw.map((w, i) => `<th class="${i ? '' : 'l'}">${dot(w)}${w}</th>`).join('')}${sw.map((w, i) => `<th class="${i ? '' : 'l'}">${i ? '' : '<span class="mut">기관 속 </span>'}${dot(w)}${w}</th>`).join('')}</tr>${sumRow}${tmp}${rows.map(line).join('')}</table></div>
-    <p class="mut">빨강 = 순매수, 파랑 = 순매도, 진할수록 큰 금액. KRX 기준(키움 ka10051 업종별 투자자 순매수, 종합 행).${estN || !subs.length ? ' ≈ 는 −(개인+외국인+기관)으로 계산한 값입니다. 사고판 금액은 모든 주체를 더하면 0이 되기 때문이며, 내국인 대우 외국인이 조금 섞입니다.' : ''} 기타법인은 금융회사가 아닌 일반 회사로, 자사주 매입이 여기에 잡힙니다.${!subs.length ? ' 기관 속(금융투자·연기금·투신·사모 등)은 17:30·20:10 수집부터 채워집니다.' : lack ? ` 기관 속은 아직 ${lack}일치가 비어 있고 수집 때마다 90일씩 채웁니다.` : ''}</p>`;
+    <p class="mut">빨강 = 순매수, 파랑 = 순매도, 진할수록 큰 금액. KRX 기준(키움 ka10051 업종별 투자자 순매수, 종합 행).${estN || !subs.length ? ' ≈ 는 −(개인+외국인+기관)으로 계산한 값입니다. 사고판 금액은 모든 주체를 더하면 0이 되기 때문이며, 내국인 대우 외국인이 조금 섞입니다.' : ''} 기타법인은 금융회사가 아닌 일반 회사로, 자사주 매입이 여기에 잡힙니다. 정부 기금이 연기금투자풀(펀드)에 맡긴 돈은 연기금이 아니라 투신·사모에 잡힐 수 있습니다.${!subs.length ? ' 기관 속(금융투자·연기금·투신·사모 등)은 17:30·20:10 수집부터 채워집니다.' : lack ? ` 기관 속은 아직 ${lack}일치가 비어 있고 수집 때마다 90일씩 채웁니다.` : ''}</p>`;
 }
 
 /* ── 1-c. 시장 지표: ADR · RSI · PER ── */
