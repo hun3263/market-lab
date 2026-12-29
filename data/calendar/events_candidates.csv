@@ -1,19 +1,21 @@
 ﻿date,code,theme,event,kind,source,url,confidence,origin
-2026-12-28,272290,,이녹스첨단소재 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]유상증자결정(종속회사의주요경영사항),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228900680,low,dart
-2026-12-28,456070,,이엔셀 임상 관련 공시 (일정일 미확인 · 공시일 기준),+,"DART [기재정정]투자판단관련주요경영사항(임상시험계획변경승인)              (샤르코마리투스(CharcotMarieTooth disease, CMT) 1A형 환자를 대상으로 EN001의 유효성 및 안전성을 평가하기 위해 1b/2a상 임상시험계획 변경승인)",https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228900420,low,dart
-2026-12-28,038290,,마크로젠 IR 개최 (일정일 미확인 · 공시일 기준),+,DART 기업설명회(IR)개최,https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228900250,low,dart
-2026-12-28,462980,,아이지넷 IR 개최 (일정일 미확인 · 공시일 기준),+,DART 기업설명회(IR)개최,https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228900151,low,dart
-2026-12-28,106240,,파인테크닉스 IR 개최 (일정일 미확인 · 공시일 기준),+,DART 기업설명회(IR)개최,https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228900142,low,dart
-2026-12-28,294090,,이오플로우 전환사채 발행 (전환 가능일 확인) (일정일 미확인 · 공시일 기준),-,DART 주요사항보고서(전환사채권발행결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228000574,low,dart
-2026-12-28,457600,,벡트로보틱스 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228000535,low,dart
-2026-12-28,066970,,엘앤에프 전환사채 발행 (전환 가능일 확인) (일정일 미확인 · 공시일 기준),-,DART [첨부정정]주요사항보고서(전환사채권발행결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228000536,low,dart
-2026-12-28,026910,,광진실업 전환사채 발행 (전환 가능일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(전환사채권발행결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228000517,low,dart
-2026-12-28,083470,,이엠앤아이 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228000522,low,dart
-2026-12-28,026910,,광진실업 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228000512,low,dart
-2026-12-28,006740,,블루산업개발 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228000505,low,dart
-2026-12-28,179720,,머니무브 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228000464,low,dart
-2026-12-28,083660,,CSA 코스믹 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228000452,low,dart
-2026-12-29,,,배당락일,M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,high,base
+2026-12-29,065660,,안트로젠 임상 관련 공시 (일정일 미확인 · 공시일 기준),+,DART 투자판단관련주요경영사항(임상시험계획승인신청등결정)              (ANT301 국내 2상 임상),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229901081,low,dart
+2026-12-29,358570,,지아이이노베이션 임상 관련 공시 (일정일 미확인 · 공시일 기준),+,DART 투자판단관련주요경영사항(임상시험계획변경승인)              (건강한 성인 및 암 생존자를 대상으로 한 GI102와 GIB7 병용요법의 노화 관련 생체지표를 평가하기 위한 호주 제2a상 임상시험 (GIANTS1) 변경승인),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229900977,low,dart
+2026-12-29,226950,,올릭스 임상 관련 공시 (일정일 미확인 · 공시일 기준),+,DART [기재정정]투자판단관련주요경영사항(임상시험계획승인신청),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229900512,low,dart
+2026-12-29,039200,,오스코텍 임상 관련 공시 (일정일 미확인 · 공시일 기준),+,DART 투자판단관련주요경영사항(임상시험결과)              (SKI-O-703의 약물 제형 변경을 위한 임상 1상(생물학적 동등성시험) 임상시험결과보고서(CSR) 수령),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229900489,low,dart
+2026-12-29,308430,,셀비온 임상 관련 공시 (일정일 미확인 · 공시일 기준),+,DART 투자판단관련주요경영사항(임상시험계획변경승인신청)              (Lutetium(177Lu) DGUL(포큐보타이드 사테트라세탄)의 국내 제3상 임상시험 계획 변경승인신청),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229900388,low,dart
+2026-12-29,000640,,동아제약 품목허가 관련 공시 (일정일 미확인 · 공시일 기준),+,DART 투자판단관련주요경영사항(자회사의 주요경영사항)              (제2형 당뇨병 치료 복합제 슈가노바서방정 국내 품목허가 승인),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229800386,low,dart
+2026-12-29,001060,,JW중외제약 임상 관련 공시 (일정일 미확인 · 공시일 기준),+,DART 투자판단관련주요경영사항              (비만치료제 Bofanglutide Injection의 한국 식약처(MFDS) 제3상 임상시험 계획 승인),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229800382,low,dart
+2026-12-29,170900,,동아에스티 품목허가 관련 공시 (일정일 미확인 · 공시일 기준),+,DART 투자판단관련주요경영사항              (제2형 당뇨병 치료 복합제 슈가노바서방정 국내 품목허가 승인),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229800347,low,dart
+2026-12-29,174900,,앱클론 IR 개최 (일정일 미확인 · 공시일 기준),+,DART 기업설명회(IR)개최,https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229900267,low,dart
+2026-12-29,174900,,앱클론 임상 관련 공시 (일정일 미확인 · 공시일 기준),+,DART 투자판단관련주요경영사항(임상시험결과)              (AT101 (네스페셀) 임상 제1/2상 시험 Topline data 수령),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229900001,low,dart
+2026-12-29,073640,,테라사이언스 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229000700,low,dart
+2026-12-29,311060,,엘에이티 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART 주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229000628,low,dart
+2026-12-29,065650,,하이퍼코퍼레이션 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229000635,low,dart
+2026-12-29,290720,,푸드나무 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229000564,low,dart
+2026-12-29,003580,,HLB글로벌 전환사채 발행 (전환 가능일 확인) (일정일 미확인 · 공시일 기준),-,DART 주요사항보고서(전환사채권발행결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229000513,low,dart
+2026-12-29,340360,,다보링크 유상증자 (신주 상장일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(유상증자결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229000266,low,dart
+2026-12-29,340360,,다보링크 전환사채 발행 (전환 가능일 확인) (일정일 미확인 · 공시일 기준),-,DART [기재정정]주요사항보고서(전환사채권발행결정),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261229000258,low,dart
 2026-12-30,,,올해 마지막 거래일,M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,high,base
 2026-12-30,,,"한국 11월 산업활동동향, D램·낸드 계약가격 발표",M,이투데이 주간증시전망(12/26),https://www.etoday.co.kr/news/view/2665252,high,base
 2026-12-30,,,2026년 12월 30일부터 2027년 1월 4일까지 꽝닌 OCOP 박람회 - 2027년 새해맞이 행사가 개최됩니다.,+,Vietnam.vn,https://news.google.com/rss/articles/CBMipgFBVV95cUxOWjgyVnVuSl9aeF95UFY3d2lTVVJpMmVENHZkd1JVTFJnSzcydFZybDl2dXlnX0pyUVE2M1JRbU9MQ2hlQzY2cFN3LV9KSTFtRUpYYkxheUxLRGR6WjRPSUFIVGZnbXN1azViTVM0cE9EempZWmdfU2J4cF9hVnd3QXI4SWdDUC1mdVRsdXlFY2FoYm1ZMm1wY291VGFWZmFtV1JodVF3?oc=5,low,news
@@ -27,18 +29,20 @@
 2027-01-04,,,"새해 첫 거래일 (10시 개장, 프리마켓 없음)",M,비즈워치(12/17),https://news.bizwatch.co.kr/article/market/2026/12/17/0004,high,base
 2027-01-04,316140,,우리금융지주 IR 개최,+,DART 기업설명회(IR)개최(안내공시),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228800621,high,dart
 2027-01-04,042700,,한미반도체 IR 개최,+,DART 기업설명회(IR)개최(안내공시),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261228800075,high,dart
-2027-01-06,105560,,KB금융 IR 개최,+,DART 기업설명회(IR)개최(안내공시),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261224800215,high,dart
-2027-01-07,055550,,신한지주 IR 개최,+,DART 기업설명회(IR)개최(안내공시),https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261224800222,high,dart
 2027-01-08,,,삼성전자 4분기 잠정실적 (공지 전),M,관례(회사 공시로 확인),,high,base
 2027-01-09,,,"철도 박람회 '철도박 2027(Tetsudohaku 2027)', 1월 9일부터 3일간 오사카 난코에서 개최",+,www.haveagood-holiday.com,https://news.google.com/rss/articles/CBMiiAFBVV95cUxOWmRQOEtvdm1PUWpEc0FfaVREN19ZY1F4U3RSekZqcE1KRlFVZ1dpMDBWejJmUFZYbU11cEViODlscmZ5bXpuU0lGWHJQbUpXTWFJZ0c2NDItV0gxNkxNQl95eVFJel9sTFNMcFpwVy02djhaY2xxWmFFX01TZk52eXVwbnZ3dGNi?oc=5,low,news
 2027-01-13,,,미국 12월 소비자물가(CPI) 발표 (22:30),M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,high,base
 2027-01-14,,,미국 12월 생산자물가(PPI) 발표 (22:30),M,이코노미블록 1월 일정(12/24 수정),https://economybloc.com/article/130626/,high,base
 2027-01-14,,,"코스피200 옵션 만기(둘째 목요일, 휴일 확인)",M,계산,,mid,calc
-2027-01-15,,,2027년 K-수출스타 150곳 안팎 모집…1월 15일 오후 6시 접수 마감,+,이즈보험,https://news.google.com/rss/articles/CBMiakFVX3lxTE5zRE15WlhtaTZOMEFzZnlyMTBXVEo2OEJlWXZjdEo4WWJ4SUpERHBGR3p5SjhaQTZoNjBEUkRJQ0lYcGJwT0R4REE4Mjh0RWJ2VVo0QTFOMFRGQUtmd1g4RkNhZGlpSzYtQlE?oc=5,low,news
 2027-01-18,,,미국 증시 휴장 (마틴 루서 킹 데이),M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,high,base
 2027-01-18,,,미국 스테이블코인법(GENIUS) 시행,M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,high,base
 2027-01-18,,,세계경제포럼(다보스포럼) 연차총회,M,이코노미블록 1월 일정(12/24 수정),https://economybloc.com/article/130626/,high,base
+2027-01-20,,,"공주시, 겨울밤 축제와 밤산업 박람회 1월 20일 동시 개막",+,뉴스파고,https://news.google.com/rss/articles/CBMiRkFVX3lxTE16NTJCZjYtU2FIRHBjMHRacmRqSUIzX0ZHYWM3V2VScHN2WDlfWlI4d3BWMnYwc1NwcDJuUjktbk5HVHNrbmc?oc=5,low,news
+2027-01-20,,,"충남 공주시, 겨울공주 군밤축제·대한민국 밤산업 박람회 1월 20일 동시 개막",+,뉴스홈(newshome),https://news.google.com/rss/articles/CBMibkFVX3lxTE15cTJIUHNfY3NkS0xHN0dtUE9xa1VKanNyVVRTdm9pYkpTWVFJbVFXNGZIWkRRYm1MVzBpdGxNcmtKWlZQQ1B2eEpHdG5oZ3pTbDNtVl82dzRHSm01Qi1pcHMyV1F2OEJnVjBSLUxR?oc=5,low,news
+2027-01-20,,,공주 군밤축제·밤산업 박람회 1월 20일 동시 개막,+,더팩트,https://news.google.com/rss/articles/CBMiW0FVX3lxTE1aXzRLTDFKN2ZJWUlnc1J4U0JhVlUtekdJdG9WX3N5bEZoeFJJSmZURkpWNG5JTDI3dFVJMXZVT1B2MkdzZHJXTmhOaURrUHRHMWxQcTA3ZTd5b0XSAVZBVV95cUxNRVEyODVLR2VkUkUtZDBtZmc2NnN5Mk5mVkxkNzU2MXp0Zk1ZVm4yek1Wc3ZPNkd4c3lseFBuT0tzdzNNeGVabnFYLTV6c01pVlNRX1Y4QQ?oc=5,low,news
+2027-01-20,,,"공주시, 군밤축제·밤산업 박람회 1월 20일 동시 개막",+,금강투데이,https://news.google.com/rss/articles/CBMiakFVX3lxTE9Hc0RzaG80REhuZkV5TW1fczRIRDAyYTBTZW44WVc3SU0zd0czQUFGQ3lSeXhTOTJFYkhvNGlKV2pFUFVxZDZRMUVZbmY0cGtrZE9ZWjF3eGpMYTI1c2tSZTJrRDNoNXFzbkHSAW5BVV95cUxORFVwTGVoTkxmVjJvS1J3QXBsMG5TaXdGbjkzcGlQTWUwbDJrQmRvTDgwb0JoQXJuTHVZQnhVZzc0QVFxQlY4a1lYUWVlekgtUFNHb2lLZ3BOR2lPTHNSSGNhRWoyT1VYUV9Ec2NzUQ?oc=5,low,news
 2027-01-21,,,한국 4분기 GDP 속보치,M,이코노미블록 1월 일정(12/15),https://economybloc.com/article/130626/,high,base
 2027-01-22,,,일본은행 금리 결정,M,이코노미블록 1월 일정(12/24 수정),https://economybloc.com/article/130626/,high,base
 2027-01-28,,,"미국 4분기 GDP 속보치, 12월 PCE 물가 (22:30)",M,이코노미블록 1월 일정(12/24 수정),https://economybloc.com/article/130626/,high,base
 2027-01-28,,,하띤성은 2027년 1월 28일부터 딘무이 봄 축제를 개최할 예정입니다.,+,Vietnam.vn,https://news.google.com/rss/articles/CBMiiAFBVV95cUxNMGNrRE9EYzVtdURoTXBwZmdJc3RLWVRScVhHNEFzVUR4YUQxWWtSTTQ1UXUtTElrWXV3cTZEOHBZczZBVUpOS2RqSWRzcHltUjNvMTA3bHpORDFWdFF2RUlPbkw4Q2xMVmRoUkF1TlNqTWl3bW9DUk9Sd3VPVXFuNGhjcTJDZzZF?oc=5,low,news
+2027-01-29,,,"한국감염관리간호학회, 1월 29일 동계학술대회 개최",+,메디포뉴스,https://news.google.com/rss/articles/CBMiZEFVX3lxTE1yV2ZOWDBTZXVrUUhEVFR1TkRaTzFCOS1QVklSRC1kTUpNYlVndkphdTBsZ1RsNTBGeUJORU85ZGVMM3o2QmRodGQtRWE3S3ZSRndNeGFUbjlnREN3d1JLTExXM1E?oc=5,low,news
